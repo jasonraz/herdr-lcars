@@ -1,0 +1,67 @@
+// The popup that switches branches in the folder the Git strip showed.
+
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { exec, panes, props, shared, setShared, closeOverlay, theme } from "herdr";
+import { branchList } from "./model.js";
+
+export class Branches {
+  constructor(cx) {
+    this.list = null;
+    const { cwd, on } = props();
+    cx.spawn(async (cx) => {
+      try {
+        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+        const r = await exec("git", ["for-each-ref", "refs/heads", "--sort=-committerdate", "--format=%(refname:short)%09%(HEAD)%09%(worktreepath)"], { cwd, on });
+        if (r.code !== 0) throw new Error(r.stderr);
+        this.root = top.stdout.trim();
+        this.list = branchList(r.stdout);
+      } catch (e) { this.note = String(e); }
+      cx.notify();
+    });
+  }
+
+  // git refuses on its own if the switch would overwrite uncommitted work.
+  pick(name, cx) {
+    if (this.busy) return;
+    this.busy = name;
+    this.note = null;
+    const { cwd, on, overlay } = props();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("git", ["switch", "--no-guess", name], { cwd, on });
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
+        setShared("lcars.switched", (shared("lcars.switched") ?? 0) + 1);
+        closeOverlay(overlay);
+      } catch (e) {
+        this.busy = null;
+        this.note = String(e).slice(0, 400);
+        cx.notify();
+      }
+    });
+    cx.notify();
+  }
+
+  render() {
+    const t = theme(), { on } = props();
+    const busyAgents = this.root ? panes().filter((p) => (p.status === "working" || p.status === "blocked")
+      && (p.cwd === this.root || p.cwd?.startsWith(this.root + "/"))).length : 0;
+    return v_flex().size_full().p(8).gap(6).bg(t.popover).text_size(14).text_color(t.foreground)
+      .child(div().flex_none().px(10).h(24).flex().items_center().bg("#ff9900").text_color("#000000").child(on ? `BRANCHES · ${on}` : "BRANCHES"))
+      .when(busyAgents > 0, (el) => el.child(div().flex_none().text_color(t.blocked)
+        .child(`WARNING: ${busyAgents} AGENT${busyAgents === 1 ? " IS" : "S ARE"} ACTIVE IN THIS CHECKOUT`)))
+      .when(Boolean(this.note), (el) => el.child(div().flex_none().text_size(12).text_color(t.blocked).child(this.note)))
+      .child(v_flex().id("branch-list").flex_1().min_h(0).gap(3).overflow_y_scrollbar()
+        .children((this.list ?? []).map((b) => {
+          const taken = b.worktree && !b.current;
+          return h_flex().id(`branch-${b.name}`).h(26).flex_none().px(10).gap(8).rounded(13).items_center()
+            .bg(b.current ? "#ffcc66" : t.raised).text_color(b.current ? "#000000" : taken ? t.dim : t.foreground)
+            .when(!b.current && !taken, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected))
+              .on_click((_e, cx) => this.pick(b.name, cx)))
+            .child(div().flex_1().min_w(0).truncate().child(b.name))
+            .when(taken, (el) => el.child(div().flex_none().text_size(12).child("IN A WORKTREE")))
+            .when(this.busy === b.name, (el) => el.child(div().flex_none().child("SWITCHING…")));
+        }))
+        .when(!this.list && !this.note, (el) => el.child(div().px(10).text_color(t.muted).child("SCANNING…"))));
+  }
+}

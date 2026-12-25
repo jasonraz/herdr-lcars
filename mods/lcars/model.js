@@ -1,0 +1,83 @@
+// Pure: crew order and nesting, counts, durations and git status.
+
+const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+const rank = (status) => RANK[status] ?? 0;
+
+// Rows in display order: each top agent followed by its live sub-terminals, depth first.
+// A family sorts by its most urgent member, then by who has been in that state longest.
+export function crew(agents, terminals = []) {
+  const listed = new Map(agents.map((a) => [a.address, a]));
+  const live = new Map(terminals.filter((t) => t.state === "live").map((t) => [t.address, t]));
+  const kids = new Map();
+  for (const t of live.values()) if (t.parent) kids.set(t.parent, [...(kids.get(t.parent) ?? []), t]);
+
+  const hasAgentAbove = (address) => {
+    const seen = new Set([address]);
+    for (let p = live.get(address)?.parent; p && live.has(p) && !seen.has(p); p = live.get(p).parent) {
+      if (listed.has(p)) return true;
+      seen.add(p);
+    }
+    return false;
+  };
+
+  // A helper without a pane reports to its parent: an error needs you, "done" is not news.
+  const helper = (t) => listed.get(t.address) ?? {
+    ...t, helper: true, since: null,
+    status: t.status === "error" ? "blocked" : t.status === "done" ? "idle" : t.status,
+  };
+
+  const family = (lead) => {
+    const rows = [], seen = new Set();
+    const walk = (row, depth) => {
+      if (seen.has(row.address)) return;
+      seen.add(row.address);
+      rows.push({ ...row, depth });
+      for (const t of kids.get(row.address) ?? []) walk(helper(t), depth + 1);
+    };
+    walk(lead, 0);
+    const top = Math.max(...rows.map((r) => rank(r.status)));
+    const since = Math.min(...rows.filter((r) => rank(r.status) === top).map((r) => r.since ?? Infinity));
+    return { rows, top, since };
+  };
+
+  return agents.filter((a) => !hasAgentAbove(a.address)).map(family)
+    .sort((a, b) => b.top - a.top || a.since - b.since)
+    .flatMap((f) => f.rows);
+}
+
+export function counts(rows) {
+  const n = { blocked: 0, done: 0, working: 0, idle: 0 };
+  for (const a of rows) if (a.status in n) n[a.status]++;
+  return n;
+}
+
+export function duration(since, now) {
+  if (since == null) return "";
+  const m = Math.floor((now - since) / 60000);
+  if (m < 1) return "<1M";
+  if (m < 60) return `${m}M`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}H` : `${Math.floor(h / 24)}D`;
+}
+
+// From for-each-ref with tab-separated name, HEAD mark and worktree path.
+export function branchList(text) {
+  return text.split("\n").filter(Boolean).map((line) => {
+    const [name, head, worktree] = line.split("\t");
+    return { name, current: head === "*", worktree: worktree || null };
+  });
+}
+
+// From `git status --porcelain=v2 --branch`.
+export function gitStatus(text) {
+  const lines = text.split("\n").filter(Boolean);
+  const header = (name) => lines.find((l) => l.startsWith(`# branch.${name} `))?.slice(name.length + 10);
+  const ab = /^\+(\d+) -(\d+)$/.exec(header("ab") ?? "");
+  return {
+    branch: header("head") ?? "?",
+    upstream: header("upstream") ?? null,
+    ahead: ab ? +ab[1] : 0,
+    behind: ab ? +ab[2] : 0,
+    changes: lines.filter((l) => !l.startsWith("#")).length,
+  };
+}

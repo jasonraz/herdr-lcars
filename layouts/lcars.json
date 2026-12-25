@@ -1,0 +1,95 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "LCARS",
+  "theme": "graphite",
+  "ui_font": "DIN Condensed",
+  "colors": {
+    "background": "#000000",
+    "canvas": "#000000",
+    "chrome": "#000000",
+    "surface": "#0b0b12",
+    "popover": "#111119",
+    "raised": "#1a1a26",
+    "hover": "#ffcc6622",
+    "selected": "#2a2233",
+    "border": "#55446a",
+    "input": "#776699",
+    "foreground": "#ffe8c4",
+    "muted": "#cc99cc",
+    "dim": "#9988aa",
+    "accent": "#ff9900",
+    "solid": "#ff9900",
+    "solid_foreground": "#000000",
+    "selection": "#4a3a66",
+    "working": "#99ccff",
+    "blocked": "#ff5555",
+    "done": "#ffcc66",
+    "idle": "#9999cc",
+    "unknown": "#cc99cc"
+  },
+  "background": "#000000",
+  "padding": 8,
+  "children": [
+    {
+      "id": "side",
+      "type": "block",
+      "size": { "px": 220 },
+      "min": 180,
+      "max": 400,
+      "content": { "mod": "lcars", "props": { "role": "side" } }
+    },
+    {
+      "id": "deck",
+      "type": "column",
+      "gap": 6,
+      "children": [
+        {
+          "id": "bar",
+          "type": "block",
+          "size": { "px": 72 },
+          "content": { "mod": "lcars", "props": { "role": "bar" } }
+        },
+        {
+          "id": "main",
+          "type": "block",
+          "padding": [0, 0],
+          "content": {
+            "tab": "active",
+            "pane": {
+              "gap": 6,
+              "radius": 14,
+              "background": "background",
+              "border": { "width": 2, "color": "border" },
+              "focus": { "width": 2, "color": "accent" },
+              "lone": true,
+              "header": { "content": { "mod": "pane" }, "height": 28 }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "type": "column",
+      "size": { "px": 340 },
+      "min": 260,
+      "max": 620,
+      "gap": 6,
+      "children": [
+        {
+          "id": "sync",
+          "type": "block",
+          "size": { "px": 104 },
+          "content": { "mod": "lcars", "props": { "role": "git" } }
+        },
+        {
+          "id": "changes",
+          "type": "block",
+          "content": { "mod": "lcars-changes", "props": { "bare": true } }
+        }
+      ]
+    }
+  ],
+  "gap": 6
+}
