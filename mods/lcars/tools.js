@@ -68,10 +68,14 @@ export class Tools {
   }
 
   render() {
-    const t = theme(), r = this.result;
+    const t = theme(), r = this.result, auto = Boolean(shared("lcars.autocheck")?.[props().dir]);
     return frame("CHECKS AND REVIEW", v_flex().flex_1().min_h(0).gap(8)
       .child(div().flex_none().text_color(t.muted).child(`IN ${props().cwd}`))
       .child(Input.new(this.input).h(34).px(10).rounded(9).border(1).border_color(ORANGE))
+      .child(h_flex().flex_none().child(pill("auto", auto ? GOLD : t.raised, auto ? "✓ RUN WHEN AN AGENT FINISHES" : "RUN WHEN AN AGENT FINISHES", () => {
+        setShared("lcars.checks", { ...shared("lcars.checks"), [props().dir]: this.command.trim() });
+        setShared("lcars.autocheck", { ...shared("lcars.autocheck"), [props().dir]: !auto });
+      }).when(!auto, (el) => el.text_color(t.foreground))))
       .child(h_flex().flex_none().gap(6)
         .child(pill("check", GOLD, this.running ? "RUNNING…" : "RUN CHECKS", (_e, cx) => this.check(cx)))
         .child(pill("review", BLUE, "SECOND-AGENT REVIEW", (_e, cx) => this.review(cx)))

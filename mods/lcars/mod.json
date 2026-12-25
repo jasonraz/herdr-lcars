@@ -41,6 +41,41 @@
       "title": "LCARS: find anything",
       "command": "lcars.find",
       "group": "LCARS"
+    },
+    {
+      "title": "LCARS: pull request for this branch",
+      "command": "lcars.prs",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: review inbox",
+      "command": "lcars.inbox",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: stashes",
+      "command": "lcars.stashes",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: merge conflicts",
+      "command": "lcars.conflicts",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: map",
+      "command": "lcars.map",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: show or hide crew",
+      "command": "lcars.crew",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: settings and help",
+      "command": "lcars.settings",
+      "group": "LCARS"
     }
   ]
 }

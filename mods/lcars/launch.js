@@ -2,7 +2,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { knownAgents, run, theme, props, checking } from "herdr";
+import { knownAgents, run, theme, props, home, checking } from "herdr";
+import { call, trusted } from "./repo.js";
+import { worktreePath } from "./pilot.js";
+import { slug } from "./logic.js";
 import { ORANGE, GOLD, INK, frame, pill, close } from "./ui.js";
 
 export class Launch {
@@ -10,7 +13,10 @@ export class Launch {
     this.task = "";
     this.input = InputState.new({ placeholder: "What should it do? (optional)" });
     this.input.on("change", (_e, cx) => { this.task = this.input.value(); cx.notify(); });
-    this.input.on("submit", () => this.start());
+    this.input.on("submit", (_e, cx) => this.start(cx));
+    this.branch = "";
+    this.branchInput = InputState.new({ placeholder: "Branch name (from the task if empty)" });
+    this.branchInput.on("change", () => { this.branch = this.branchInput.value(); });
     this.input.focus();
     cx.timer.after(600, () => this.input.focus());
     if (checking()) return;
@@ -23,12 +29,24 @@ export class Launch {
     });
   }
 
-  start() {
+  start(cx) {
     const agent = this.list?.find((a) => a.key === this.pick);
-    if (!agent) return;
-    const { cwd, space } = props(), task = this.task.trim();
-    close();
-    run("tab.new", { space, folder: cwd, argv: agent.run, ...(task ? { task } : {}) });
+    if (!agent || this.busy) return;
+    const { cwd, space, on } = props(), task = this.task.trim();
+    const open = (folder) => { close(); run("tab.new", { space, folder, argv: agent.run, ...(task ? { task } : {}) }); };
+    if (!this.tree) return open(cwd);
+    this.busy = true;
+    cx.spawn(async (cx) => {
+      try {
+        if (on) throw new Error("Worktrees are made on this computer only.");
+        const repo = await trusted(cwd, on);
+        const branch = this.branch.trim() || `task/${slug(task)}`;
+        if (branch.startsWith("-")) throw new Error("A branch name cannot start with a dash.");
+        const path = worktreePath(home(), repo.name, branch);
+        await call("git", ["worktree", "add", "-b", branch, path], repo.root);
+        open(path);
+      } catch (e) { this.note = String(e).slice(0, 300); this.busy = false; cx.notify(); }
+    });
   }
 
   render() {
@@ -41,7 +59,11 @@ export class Launch {
       .when(!this.list, (el) => el.child(div().text_color(t.muted).child("LOOKING FOR AGENTS…")))
       .when(Boolean(this.note), (el) => el.child(div().text_color(t.blocked).child(this.note)))
       .child(Input.new(this.input).h(34).px(10).rounded(9).border(1).border_color(ORANGE))
+      .child(h_flex().flex_none().gap(8).items_center()
+        .child(pill("tree", this.tree ? GOLD : t.raised, this.tree ? "✓ NEW WORKTREE" : "NEW WORKTREE", (_e, cx) => { this.tree = !this.tree; cx.notify(); })
+          .when(!this.tree, (el) => el.text_color(t.foreground))))
+      .when(Boolean(this.tree), (el) => el.child(Input.new(this.branchInput).h(34).px(10).rounded(9).border(1).border_color(ORANGE)))
       .child(div().flex_1())
-      .child(h_flex().flex_none().justify_end().child(pill("start", this.pick ? ORANGE : t.raised, "START", () => this.start()).text_color(INK))));
+      .child(h_flex().flex_none().justify_end().child(pill("start", this.pick ? ORANGE : t.raised, "START", (_e, cx) => this.start(cx)).text_color(INK))));
   }
 }

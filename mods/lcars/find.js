@@ -42,6 +42,11 @@ export class Find {
       { kind: "VIEW", text: "Timeline and log", go: view("timeline", { width: 0.75, height: 0.8 }) },
       { kind: "VIEW", text: "Message agents", go: view("message", { width: 0.45, height: 0.7 }) },
       { kind: "VIEW", text: "Start an agent", go: view("launch", { width: 0.45, height: 0.45 }) },
+      { kind: "VIEW", text: "Map", go: view("map", { width: 0.92, height: 0.9 }) },
+      { kind: "VIEW", text: "Pull request and review inbox", go: view("prs", { width: 0.6, height: 0.85 }) },
+      { kind: "VIEW", text: "Stashes", go: view("stashes", { width: 0.45, height: 0.5 }) },
+      { kind: "VIEW", text: "Merge conflicts", go: view("merge", { width: 0.8, height: 0.85 }) },
+      { kind: "VIEW", text: "Settings and help", go: view("settings", { width: 0.5, height: 0.65 }) },
       { kind: "VIEW", text: "New tab", go: () => { close(); run("tab.new", {}); } },
     ], this.query);
   }

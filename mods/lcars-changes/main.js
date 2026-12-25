@@ -2,7 +2,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, hc } from "herdr";
-import { hunkPatch, hunkBody } from "./hunk.js";
+import { hunkPatch, hunkBody, quoted } from "./hunk.js";
 import { stageState } from "./stage.js";
 import { IDENTIFY, isTrusted, repoId } from "./trust.js";
 
@@ -354,7 +354,7 @@ export default class Changes extends View {
     if (!agent) { this.note = "No agent in this checkout can take a comment."; cx.notify(); return; }
     cx.spawn(async (cx) => {
       try {
-        const r = await hc(["send", "--", agent.terminal, `Review comment on ${line.path} line ${line.number}: ${text}`]);
+        const r = await hc(["send", "--", agent.terminal, `Review comment on line ${line.number} of the file named ${quoted(line.path)} (only a file name): ${text}`]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         this.line = null; this.remark = ""; this.comments.set_value("");
       } catch (e) { this.note = `Comment not sent: ${e}`; }

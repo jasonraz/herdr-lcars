@@ -51,6 +51,14 @@
           "content": { "mod": "lcars", "props": { "role": "bar" } }
         },
         {
+          "id": "top",
+          "type": "block",
+          "size": { "px": 380 },
+          "min": 160,
+          "max": 700,
+          "content": { "mod": "lcars", "props": { "role": "top" } }
+        },
+        {
           "id": "main",
           "type": "block",
           "padding": [0, 0],

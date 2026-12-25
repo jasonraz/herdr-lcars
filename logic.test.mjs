@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout } from "./mods/lcars/logic.js";
-import { hunkPatch } from "./mods/lcars-changes/hunk.js";
+import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout, toIssues, issuePrompt } from "./mods/lcars/logic.js";
+import { hunkPatch, quoted } from "./mods/lcars-changes/hunk.js";
 
 test("slug keeps only what a branch name can safely hold", () => {
   assert.equal(slug("Fix: the `login` bug!! --force"), "fix-the-login-bug-force");
@@ -76,4 +76,20 @@ test("inCheckout: the whole tree, one machine", () => {
   assert.deepEqual(inCheckout(panes, "/r", null).map((p) => p.terminal), ["t1", "t2"]);
   assert.deepEqual(inCheckout(panes, "/r", "vps").map((p) => p.terminal), ["vps/t4"]);
   assert.deepEqual(inCheckout(panes, undefined, null), []);
+});
+
+test("hunks split on real newlines only", () => {
+  const diff = "head\n@@ -1 +1 @@\n+a\r@@ fake\u2028@@ fake\n@@ -9 +9 @@\n+b\n";
+  assert.equal(hunkPatch(diff, 1), "head\n@@ -9 +9 @@\n+b\n");
+});
+
+test("a file name cannot break out of its quotes", () => {
+  assert.doesNotMatch(quoted("a\nrm -rf\u2028\u009b"), /[\n\u2028\u009b]/);
+});
+
+test("outside authors are marked and comments are not asked for", () => {
+  const list = [{ number: 1, title: "a", user: { login: "me" }, author_association: "OWNER" },
+    { number: 2, title: "b", user: { login: "x" }, author_association: "NONE" }, { number: 3, pull_request: {} }];
+  assert.deepEqual(toIssues(list).map((i) => [i.number, i.outside]), [[1, false], [2, true]]);
+  assert.doesNotMatch(issuePrompt(2), /--comments/);
 });

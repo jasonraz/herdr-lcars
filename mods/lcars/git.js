@@ -5,7 +5,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { panes, exec, hc, theme, window, shared, setShared, openOverlay } from "herdr";
 import { gitStatus } from "./model.js";
 import { inCheckout } from "./logic.js";
-import { location, openView, pill, LILAC, BLUE } from "./ui.js";
+import { location, openView, pill, LILAC, BLUE, ORANGE, GOLD } from "./ui.js";
 import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./trust.js";
 
 export class GitStrip {
@@ -97,23 +97,9 @@ export class GitStrip {
   // The agent here that can take text: never one waiting for an answer.
   agent() { return this.checkout().find((p) => p.status && p.status !== "blocked"); }
 
-  // Opens the branch's pull request in the browser, or the form to make one.
-  pr(cx) {
-    const at = this.at;
-    if (this.busy || !this.info?.trusted || at.key !== location().key) return;
-    this.busy = "pr";
-    cx.spawn(async (cx) => {
-      let note = null;
-      try {
-        let r = await exec("gh", ["pr", "view", "--web"], { cwd: at.cwd, on: at.on });
-        if (r.code !== 0) r = await exec("gh", ["pr", "create", "--web"], { cwd: at.cwd, on: at.on });
-        if (r.code !== 0) note = (r.stderr || r.stdout).trim().slice(0, 300);
-      } catch (e) { note = String(e).slice(0, 300); }
-      this.busy = null;
-      if (this.at.key === at.key) this.note = note;
-      cx.notify();
-    });
-    cx.notify();
+  view(role, size) {
+    if (!this.info?.trusted || this.at.key !== location().key) return;
+    openView(role, { cwd: this.info.root, on: this.at.on, space: this.at.space }, size);
   }
 
   tools() {
@@ -170,22 +156,23 @@ export class GitStrip {
       .on_click((_e, cx) => this.sync(verb, cx))
       .child(this.busy === verb ? `${verb.toUpperCase()}ING…` : `${verb.toUpperCase()}${count ? ` ${count}` : ""}`);
     return v_flex().size_full().gap(6).text_size(14)
-      .child(h_flex().id("branch").cursor_pointer().on_click(() => this.branches()).h(28).flex_none().px(12).gap(8).items_center().bg("#ff9900").text_color("#000000").rounded_tr(14)
+      .child(h_flex().id("branch").cursor_pointer().on_click(() => this.branches()).h(28).flex_none().px(12).gap(8).items_center().bg(ORANGE).text_color("#000000").rounded_tr(14)
         .child(div().flex_1().min_w(0).truncate().text_size(16).child(i ? `${i.branch.toUpperCase()} ▾` : "NO REPOSITORY"))
         .when(Boolean(i), (el) => el.child(div().flex_none().child(!i.trusted ? "UNTRUSTED" : i.upstream ? `${i.changes} CHANGED` : "NO UPSTREAM"))))
       .child(h_flex().flex_none().gap(6).when(!i || i.trusted, (el) => el
-        .child(button("pull", "#9999ff", i?.behind))
-        .child(button("push", "#ffcc66", i?.ahead)))
+        .child(button("pull", BLUE, i?.behind))
+        .child(button("push", GOLD, i?.ahead)))
         .when(Boolean(i) && !i.trusted, (el) => el.child(div().id("trust").flex_1().h(28).rounded(14).flex().items_center().justify_center()
           .bg(t.blocked).text_color("#000000").cursor_pointer().hover((s) => s.opacity(0.8))
           .on_click((_e, cx) => this.trust(cx)).child("TRUST THIS REPO"))))
       .when(Boolean(i?.trusted), (el) => el.child(h_flex().flex_none().gap(6)
         .child(pill("stash", LILAC, "STASH", (_e, cx) => this.stash(["push", "--include-untracked"], cx)).flex_1())
-        .child(pill("pop", LILAC, "POP", (_e, cx) => this.stash(["pop"], cx)).flex_1())
-        .child(pill("pr", "#ff9900", "PR", (_e, cx) => this.pr(cx)).flex_1())
+        .child(pill("pop", LILAC, "STASHES", () => this.view("stashes", { width: 0.45, height: 0.5 })).flex_1())
+        .child(pill("pr", ORANGE, "PR", () => this.view("prs", { width: 0.6, height: 0.85 })).flex_1())
         .child(pill("tools", BLUE, "CHECKS", () => this.tools()).flex_1())))
       .when(Boolean(i?.merging), (el) => el.child(h_flex().flex_none().gap(6)
         .child(pill("resolve", t.blocked, "ASK AGENT TO RESOLVE", (_e, cx) => this.resolve(cx)).flex_1())
+        .child(pill("edit", GOLD, "EDIT", () => this.view("merge", { width: 0.8, height: 0.85 })))
         .child(pill("abort", LILAC, "ABORT MERGE", (_e, cx) => this.abort(cx)).flex_1())))
       .child(div().flex_1().min_h(0).overflow_hidden().text_size(12).text_color(t.muted)
         .child(i && !i.trusted ? `TRUSTING LETS GIT RUN THIS REPO'S OWN HOOKS AND FILTERS` : this.note ?? ""));

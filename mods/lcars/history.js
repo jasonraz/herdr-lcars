@@ -2,7 +2,8 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, shared, setShared, theme, exec } from "herdr";
+import { agents, terminals, panes, shared, setShared, theme, exec } from "herdr";
+import { trusted } from "./repo.js";
 import { crew } from "./model.js";
 import { record, segments, summary } from "./logic.js";
 import { GOLD, INK, frame, pill, nameOf, jump, close } from "./ui.js";
@@ -21,6 +22,23 @@ export function recordNow() {
   if (changed) setShared("lcars.history", history);
 }
 
+// Your commits in the trusted repositories the crew is working in.
+async function commits(from) {
+  const done = new Set();
+  let out = "";
+  for (const p of panes().filter((x) => x.status && x.cwd && !x.terminal?.includes("/"))) {
+    try {
+      const repo = await trusted(p.cwd, null);
+      if (done.has(repo.dir)) continue;
+      done.add(repo.dir);
+      const me = (await exec("git", ["config", "user.email"], { cwd: repo.root })).stdout.trim();
+      const r = await exec("git", ["log", "--all", `--since=${Math.floor(from / 1000)}`, `--author=${me}`, "--format=- %s"], { cwd: repo.root });
+      if (r.code === 0 && r.stdout.trim()) out += `\n\n**${repo.name}**\n${r.stdout.trim()}`;
+    } catch { /* untrusted or not a repository */ }
+  }
+  return out;
+}
+
 export class History {
   constructor(cx) {
     this.range = 0;
@@ -37,7 +55,8 @@ export class History {
     ranges.unshift(pill("copy", GOLD, this.copied ? "COPIED" : "COPY SUMMARY", (_e, cx) => {
       cx.spawn(async (cx) => {
         try {
-          const r = await exec("sh", ["-c", 'printf %s "$1" | pbcopy', "sh", summary(events, from, Date.now())]);
+          const text = summary(events, from, Date.now()) + (await commits(from));
+          const r = await exec("sh", ["-c", 'printf %s "$1" | pbcopy', "sh", text]);
           this.copied = r.code === 0;
         } catch { this.copied = false; }
         cx.notify();

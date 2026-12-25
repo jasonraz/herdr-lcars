@@ -11,12 +11,21 @@ npm test
 ## What's aboard
 
 - **Crew:** every agent and sub-agent, those waiting for you first. A red alert opens the blocked agent's
-  terminal over your work. Active agents in one folder are marked "shared checkout".
-- **Top bar:** find anything, start an agent, message several, wall of screens, GitHub issue board, timeline and log.
-  All are also in the command palette under LCARS.
-- **Git:** pull (fast-forward only), push (never forced), switch or merge branches, stash, pull request,
-  your own check command, a second-agent review.
+  terminal over your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a
+  large context. A card shows the focused agent; another says what happened while you were away.
+- **Views:** find anything, start an agent (optionally in a new worktree), message several, wall of screens,
+  timeline and log, settings (four looks, demo crew, help). All are in the command palette under LCARS.
+- **Top panel:** the wall or a map with a card per project, docked above your terminal; MAP and WALL swap or fold it.
+- **Board:** GitHub issues. Start one, or tick several and queue them. With autopilot on, each issue gets a
+  worktree and an agent, then your check command, up to three fix rounds and a second-agent review whose
+  findings you choose to send back. The queue runs only while the LCARS layout is open.
+- **Git:** pull (fast-forward only), push (never forced), new, switch and merge branches with a conflict
+  forecast, stash list, side-by-side conflict picker, checks (on demand or when an agent finishes).
+- **Pull requests:** this branch's and your review inbox: read, comment, approve, merge, create.
 - **Changes:** stage files or hunks, commit what is staged, click a diff line to comment to the agent.
+
+The check command and autopilot run code from the repository on this computer, and agents started by the
+queue still ask their own permission questions.
 
 Git runs a repository's own filters and hooks, so a repository shows only its branch until you press
 **Trust this repo**. The board needs [`gh`](https://cli.github.com), logged in.

@@ -2,12 +2,22 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, run, theme, openOverlay, closeOverlay, props } from "herdr";
+import { spaces, panes, focused, run, theme, openOverlay, closeOverlay, props, shared } from "herdr";
 
-export const ORANGE = "#ff9900";
-export const GOLD = "#ffcc66";
-export const LILAC = "#cc99cc";
-export const BLUE = "#9999ff";
+// Importers see these change with the look.
+export const LOOKS = {
+  classic: { orange: "#ff9900", gold: "#ffcc66", lilac: "#cc99cc", blue: "#9999ff" },
+  nemesis: { orange: "#6688cc", gold: "#99ccff", lilac: "#8899bb", blue: "#5577ee" },
+  lowerdecks: { orange: "#ff8833", gold: "#ffdd55", lilac: "#dd6644", blue: "#44bbcc" },
+  redalert: { orange: "#dd4444", gold: "#ff9966", lilac: "#bb6677", blue: "#ee7777" },
+};
+export let ORANGE = LOOKS.classic.orange;
+export let GOLD = LOOKS.classic.gold;
+export let LILAC = LOOKS.classic.lilac;
+export let BLUE = LOOKS.classic.blue;
+export const applyLook = () => {
+  ({ orange: ORANGE, gold: GOLD, lilac: LILAC, blue: BLUE } = LOOKS[shared("lcars.look")] ?? LOOKS.classic);
+};
 export const INK = "#000000";
 
 export const pill = (id, color, text, onClick) =>
@@ -45,10 +55,11 @@ export const openReply = (a) => openOverlay({
   },
 });
 
-export const close = () => closeOverlay(props().overlay);
+// Docked in the layout there is no dialog, so nothing to close.
+export const close = () => { if (props().role !== "top") closeOverlay(props().overlay); };
 
 // Orange title bar with a close button around `body`.
-export function frame(title, body, tools = []) {
+export function frame(title, body, tools = [], onClose = close) {
   const t = theme();
   return v_flex().size_full().bg(INK).border(2).border_color(ORANGE).rounded(16).p(10).gap(8)
     .text_size(14).text_color(t.foreground)
@@ -56,6 +67,6 @@ export function frame(title, body, tools = []) {
       .child(div().flex_1().min_w(0).h_full().px(14).flex().items_center().rounded_tl(16).bg(ORANGE).text_color(INK)
         .text_size(18).child(title))
       .children(tools)
-      .child(pill("close", LILAC, "CLOSE", () => close())))
+      .child(pill("close", LILAC, "CLOSE", () => onClose())))
     .child(body);
 }
