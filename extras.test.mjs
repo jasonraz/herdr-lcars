@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { safePaths, diffLines, codexStats } from "./mods/lcars/extras.js";
+import { safePaths, diffLines, codexStats, COPY } from "./mods/lcars/extras.js";
 
 test("setup files stay inside the repository", () => {
   assert.deepEqual(safePaths(".env a/b.json /etc/x ../y a/../../z .git/config -rf"), [".env", "a/b.json"]);
@@ -29,4 +29,22 @@ test("shortcuts never replace a key", () => {
   assert.equal(keys.global["ctrl-alt-f"], "mine");
   assert.equal(keys.global["ctrl-alt-s"], undefined);
   assert.equal(keys.global["ctrl-alt-w"], "lcars.wall");
+});
+
+test("setup copies never follow a link or overwrite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "c-")), main = join(dir, "main"), tree = join(dir, "tree"), outside = join(dir, "outside");
+  for (const d of [join(main, "a"), join(main, "l"), tree, outside]) mkdirSync(d, { recursive: true });
+  for (const f of ["a/env", "l/env", "top", "dangling"]) writeFileSync(join(main, f), "secret");
+  symlinkSync(outside, join(tree, "l"));
+  symlinkSync(join(outside, "made"), join(tree, "dangling"));
+  writeFileSync(join(tree, "top"), "kept");
+  const copy = (f) => { try { execFileSync("sh", ["-c", COPY, "sh", main, tree, f]); return 0; } catch (e) { return e.status; } };
+  assert.equal(copy("a/env"), 0);
+  assert.equal(copy("l/env"), 1);
+  assert.equal(copy("dangling"), 0);
+  assert.equal(copy("top"), 0);
+  assert.equal(readFileSync(join(tree, "a/env"), "utf8"), "secret");
+  assert.equal(readFileSync(join(tree, "top"), "utf8"), "kept");
+  assert.equal(existsSync(join(outside, "env")), false);
+  assert.equal(existsSync(join(outside, "made")), false);
 });

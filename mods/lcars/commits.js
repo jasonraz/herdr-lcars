@@ -7,7 +7,7 @@ import { call, trusted } from "./repo.js";
 import { GOLD, frame, pill } from "./ui.js";
 
 // Downloads once. Only GitHub's picture host, and the file is named by the account's number.
-const FETCH = 'f="$1/$2"; [ -s "$f" ] || { mkdir -p "$1" && curl -fsSL --proto =https --max-time 10 -o "$f" "$3"; } || exit 1\n' +
+const FETCH = 'f="$1/$2"; [ -s "$f" ] || { mkdir -p "$1" && curl -fsSL --proto =https --max-time 10 -o "$f.part" "$3" && mv "$f.part" "$f"; } || exit 1\n' +
   'case $(file -b --mime-type "$f") in image/png) e=png;; image/jpeg) e=jpg;; *) exit 1;; esac; cp -f "$f" "$f.$e" && printf %s "$f.$e"';
 
 export class Commits {

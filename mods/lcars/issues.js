@@ -2,12 +2,10 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, panes, knownAgents, run, home, readTextFile, writeTextFile, shared, props, theme, checking } from "herdr";
+import { exec, panes, run, readTextFile, writeTextFile, shared, props, theme, checking } from "herdr";
 import { jobs, setJobs, patchJob, queue, sendTo, atLimit } from "./background.js";
-import { addWorktree } from "./repo.js";
-import { worktreePath } from "./pilot.js";
 import { IDENTIFY, isTrusted, repoId } from "./trust.js";
-import { COLUMNS, board, worktrees, issueBranch, issuePrompt, toIssues, sealOf } from "./logic.js";
+import { COLUMNS, board, worktrees, toIssues, sealOf } from "./logic.js";
 import { ORANGE, GOLD, BLUE, LILAC, INK, frame, pill, close } from "./ui.js";
 
 const colors = () => [LILAC, "#99ccff", "#ff5555", GOLD, BLUE, "#9999cc"];
@@ -15,6 +13,7 @@ const colors = () => [LILAC, "#99ccff", "#ff5555", GOLD, BLUE, "#9999cc"];
 export class Issues {
   constructor(cx) {
     this.ticked = new Set();
+    this.ok = new Set(); // outsiders' texts you approved, as number and text
     this.skip = new Set();
     if (checking()) return;
     this.load(cx);
@@ -57,7 +56,6 @@ export class Issues {
     const r = await exec("gh", ["api", `repos/{owner}/{repo}/issues/${card.number}`], { cwd, timeout: 60000 });
     if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
     if (sealOf(JSON.parse(r.stdout)) !== card.seal) {
-      this.armed = null;
       this.load(this.cx);
       throw new Error(`#${card.number} WAS EDITED. READ IT AGAIN.`);
     }
@@ -71,56 +69,19 @@ export class Issues {
     const { on, space } = props();
     if (this.starting) return;
     // The agent will read this text: someone from outside gets a look from you first.
-    if (card.outside && this.armed !== `${card.number} ${card.seal}`) {
-      this.armed = `${card.number} ${card.seal}`;
-      this.note = `#${card.number} IS BY ${card.outside}, WHO IS NOT PART OF THIS REPO. READ IT (OPEN), THEN PRESS START AGAIN.`;
-      cx.notify();
-      return;
-    }
+    if (card.outside && !this.ok.has(`${card.number} ${card.seal}`)) { this.reading = [card]; return cx.notify(); }
+    if (atLimit()) { this.note = "The limit of agents at once is reached (Settings)."; return cx.notify(); }
+    if (props().on) { this.note = "Worktrees are made on this computer only."; return cx.notify(); }
     this.starting = card.number;
     cx.spawn(async (cx) => {
       try {
-        const agent = (await knownAgents({ on })).find((a) => a.installed && (a.key === "claude" || a.key === "codex"));
-        if (!agent) throw new Error("Neither Claude Code nor Codex is installed there.");
-        const branch = issueBranch(card);
         const approved = card.outside ? await this.approve(card) : null;
-        if (on) throw new Error("Worktrees are made on this computer only.");
-        if (atLimit()) throw new Error("The limit of agents at once is reached (Settings).");
-        const main = this.dir.replace(/\/\.git$/, "");
-        const path = worktreePath(home(), main.split("/").pop(), branch);
-        this.note = `SETTING UP #${card.number}…`;
-        cx.notify();
-        const head = await exec("git", ["rev-parse", "--verify", "-q", "origin/HEAD"], { cwd: main });
-        await addWorktree(this.dir, path, ["--no-track", "-b", branch, path, head.code === 0 ? "origin/HEAD" : "HEAD"]);
-        close();
-        run("tab.new", { space, name: `#${card.number}`, folder: path, argv: agent.run, task: issuePrompt(card.number, approved) });
-      } catch (e) { this.note = String(e); this.starting = null; cx.notify(); }
-    });
-  }
-
-  queueTicked(cards, cx) {
-    const picked = cards.filter((c) => this.ticked.has(c.number) && c.column === "TO DO");
-    if (!picked.length) return;
-    if (props().on) { this.note = "THE QUEUE RUNS ON THIS COMPUTER ONLY."; return cx.notify(); }
-    const outside = picked.filter((c) => c.outside).map((c) => `#${c.number}`);
-    const armed = JSON.stringify(picked.filter((c) => c.outside).map((c) => [c.number, c.seal]));
-    if (outside.length && this.armed !== armed) {
-      this.armed = armed;
-      this.note = `${outside.join(", ")} CAME FROM OUTSIDE THIS REPO. READ THEM, THEN PRESS QUEUE AGAIN.`;
-      return cx.notify();
-    }
-    const name = this.dir.replace(/\/\.git$/, "").split("/").pop();
-    if (this.queuing) return;
-    this.queuing = true;
-    cx.spawn(async (cx) => {
-      try {
-        const cardsIn = [];
-        for (const c of picked) cardsIn.push(c.outside ? { ...c, approved: await this.approve(c) } : c);
-        queue(cardsIn, { root: this.root, dir: this.dir, name, space: props().space, auto: Boolean(this.auto) });
-        this.ticked.clear();
-        this.note = null;
+        const name = this.dir.replace(/\/\.git$/, "").split("/").pop();
+        // the top bar does the work, so closing the board does not lose it
+        queue([{ ...card, approved }], { root: this.root, dir: this.dir, name, space: props().space, auto: false, now: true });
+        this.note = `STARTING #${card.number}. WATCH IT BELOW.`;
       } catch (e) { this.note = String(e).slice(0, 300); }
-      this.queuing = false;
+      this.starting = null;
       cx.notify();
     });
   }
@@ -165,21 +126,42 @@ export class Issues {
   }
 
   card(t, c, color) {
-    const action = c.column === "TO DO" ? ["START", (_e, cx) => this.start(c, cx)]
+    // an issue with a job is already on its way
+    const taken = jobs().some((j) => j.id === `${this.dir}#${c.number}`);
+    const action = c.column === "TO DO" && !taken ? ["START", (_e, cx) => this.start(c, cx)]
       : c.terminal ? ["GO", () => { close(); run("pane.focus", { terminal: c.terminal }); }]
       : null;
     return v_flex().flex_none().gap(5).p(8).rounded(8).bg(t.raised).border_l(5).border_color(color)
       .child(div().text_size(13).child(`#${c.number} ${c.title}`))
       .when(Boolean(c.outside), (el) => el.child(div().text_size(11).text_color(t.blocked).child(`OUTSIDE AUTHOR: ${c.outside}`)))
       .child(h_flex().gap(6)
-        .when(c.column === "TO DO", (el) => el.child(pill(`tick-${c.number}`, this.ticked.has(c.number) ? GOLD : t.raised, this.ticked.has(c.number) ? "✓" : "＋",
+        .when(c.column === "TO DO" && !taken, (el) => el.child(pill(`tick-${c.number}`, this.ticked.has(c.number) ? GOLD : t.raised, this.ticked.has(c.number) ? "✓" : "＋",
           (_e, cx) => { if (!this.ticked.delete(c.number)) this.ticked.add(c.number); cx.notify(); }).when(!this.ticked.has(c.number), (p) => p.text_color(t.foreground))))
         .when(Boolean(action), (el) => el.child(pill(`act-${c.number}`, ORANGE, action[0], action[1])))
         .child(pill(`web-${c.number}`, LILAC, c.pr ? `PR #${c.pr}` : "OPEN", () => this.web(c))));
   }
 
+  // The very text an agent would get. Nothing is rendered, so comments and markup show.
+  reader(t) {
+    return frame("READ BEFORE APPROVING", v_flex().flex_1().min_h(0).gap(8)
+      .child(v_flex().id("sealed").flex_1().min_h(0).gap(2).overflow_y_scrollbar().font_family("JetBrains Mono").text_size(12)
+        .children(this.reading.flatMap((c) => [
+          div().flex_none().pt(8).text_color(t.blocked).child(`#${c.number} BY ${c.outside}, NOT PART OF THIS REPO`),
+          ...c.seal.split("\n").map((line) => div().flex_none().child(line || " ")),
+        ])))
+      .child(h_flex().flex_none().gap(6)
+        .child(pill("approve-text", ORANGE, "APPROVE AS SHOWN", (_e, cx) => {
+          for (const c of this.reading) this.ok.add(`${c.number} ${c.seal}`);
+          this.reading = null;
+          this.note = "APPROVED. PRESS START OR QUEUE AGAIN.";
+          cx.notify();
+        }))
+        .child(pill("refuse-text", LILAC, "BACK", (_e, cx) => { this.reading = null; cx.notify(); }))));
+  }
+
   render() {
     const t = theme();
+    if (this.reading) return this.reader(t);
     const cards = this.data ? board(this.data.issues, this.data.prs, this.data.trees, panes(), props().on) : [];
     const COLORS = colors(), mine = jobs().filter((j) => j.dir === this.dir);
     const tools = [

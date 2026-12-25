@@ -11,7 +11,8 @@ export function step(job, facts, jobs, max) {
   const status = facts.agent?.status;
   switch (job.stage) {
     case "queued":
-      return running(jobs) < max ? to("starting", "start") : null;
+      // START asked for this one, so it does not wait for a place in the queue
+      return job.now || running(jobs) < max ? to("starting", "start") : null;
     case "starting":
       // finished before a tick could see it working counts too
       return status === "working" || status === "done" ? to("working", null, { seen: true }) : null;

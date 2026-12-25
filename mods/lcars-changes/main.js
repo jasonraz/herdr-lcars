@@ -103,7 +103,7 @@ export default class Changes extends View {
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
       this.message = this.input.value();
-      if (this.root) window.sessionStorage.setItem(`draft commit ${this.root}`, this.message);
+      if (this.root) sessionStorage.setItem(`draft commit ${this.root}`, this.message);
       if (hadMessage !== Boolean(this.message.trim())) cx.notify();
     });
     this.input.on("submit", (_e, cx) => this.commit(cx));
@@ -233,7 +233,7 @@ export default class Changes extends View {
         if (!this.current(context)) return;
         this.root = root; this.on = on; this.hasHead = hasHead; this.files = files; this.limited = entries.length > 1000; this.error = null;
         // the unsent commit message comes back with its folder
-        if (!this.drafted) { this.drafted = true; this.message = window.sessionStorage.getItem(`draft commit ${root}`) ?? ""; this.input.set_value(this.message); }
+        if (!this.drafted) { this.drafted = true; this.message = sessionStorage.getItem(`draft commit ${root}`) ?? ""; this.input.set_value(this.message); }
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); this.line = null; this.hunk = null; }
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
@@ -349,10 +349,10 @@ export default class Changes extends View {
 
   // Comments wait here, per checkout, until you send them together.
   noteKey() { return `notes ${this.on ?? ""} ${this.root}`; }
-  notes() { try { return JSON.parse(window.sessionStorage.getItem(this.noteKey())) ?? []; } catch { return []; } }
+  notes() { try { return JSON.parse(sessionStorage.getItem(this.noteKey())) ?? []; } catch { return []; } }
 
   keepNotes(list, cx) {
-    window.sessionStorage.setItem(this.noteKey(), JSON.stringify(list));
+    sessionStorage.setItem(this.noteKey(), JSON.stringify(list));
     cx.notify();
   }
 
@@ -365,7 +365,7 @@ export default class Changes extends View {
 
   // Sends them to the agent in this checkout; never to one waiting for an answer.
   comment(cx) {
-    const notes = this.notes(), root = this.root;
+    const notes = this.notes(), root = this.root, stored = this.noteKey();
     if (!notes.length || this.sending) return;
     // this checkout on this machine only: the same path exists on others
     const agent = panes().find((p) => p.terminal && p.status && p.status !== "blocked" && (p.cwd === root || p.cwd?.startsWith(`${root}/`))
@@ -377,7 +377,11 @@ export default class Changes extends View {
         const body = notes.map((n) => `- line ${n.number} of the file named ${quoted(n.path)} (only a file name): ${n.text}`).join("\n");
         const r = await hc(["send", "--", agent.terminal, `Review comments on your changes:\n${body}`]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
-        this.keepNotes(this.notes().slice(notes.length), cx);
+        // by the folder they came from, and only the ones that went: you may have moved on or added more
+        const sent = new Set(notes.map((n) => JSON.stringify(n)));
+        const left = JSON.parse(sessionStorage.getItem(stored) ?? "[]").filter((n) => !sent.has(JSON.stringify(n)));
+        sessionStorage.setItem(stored, JSON.stringify(left));
+        cx.notify();
       } catch (e) { this.note = `Comments not sent: ${e}`; }
       this.sending = false;
       cx.notify();
@@ -396,7 +400,7 @@ export default class Changes extends View {
           const r = await exec("git", args, { cwd: root, on, timeout: 600000 });
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
-        window.sessionStorage.removeItem(`draft commit ${root}`);
+        sessionStorage.removeItem(`draft commit ${root}`);
         if (this.current(context)) { this.message = ""; this.input.set_value(""); }
       } catch (e) { if (this.current(context)) this.note = `Commit failed: ${e}`; }
       finally { this.busy = false; this.refresh(cx, true); cx.notify(); }

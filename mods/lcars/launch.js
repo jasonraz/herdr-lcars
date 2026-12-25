@@ -5,7 +5,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { knownAgents, run, shared, setShared, theme, props, home, checking } from "herdr";
 import { draft, keepDraft } from "./drafts.js";
 import { atLimit } from "./background.js";
-import { call, trusted, addWorktree } from "./repo.js";
+import { call, trusted } from "./repo.js";
 import { worktreePath } from "./pilot.js";
 import { slug } from "./logic.js";
 import { ORANGE, GOLD, INK, frame, pill, close } from "./ui.js";
@@ -46,8 +46,11 @@ export class Launch {
         const branch = this.branch.trim() || `task/${slug(task)}`;
         if (branch.startsWith("-")) throw new Error("A branch name cannot start with a dash.");
         const path = worktreePath(home(), repo.name, branch);
-        await addWorktree(repo.dir, path, ["-b", branch, path, (await call("git", ["rev-parse", "HEAD"], repo.root)).trim()]);
-        open(path);
+        const base = (await call("git", ["rev-parse", "HEAD"], repo.root)).trim();
+        // handed to the top bar, so closing this dialog does not lose the agent
+        setShared("lcars.launches", [...(shared("lcars.launches") ?? []), { dir: repo.dir, path, branch, base, space, argv: agent.run, task }]);
+        keepDraft("launch", "");
+        close();
       } catch (e) { this.note = String(e).slice(0, 300); this.busy = false; cx.notify(); }
     });
   }

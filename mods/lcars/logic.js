@@ -24,7 +24,9 @@ export function worktrees(text) {
 // Anyone can file an issue on a public repository; these are the people who belong to it.
 const INSIDE = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
-export const sealOf = (issue) => `${issue.title}\n\n${issue.body ?? ""}`;
+// Exactly what you are shown and what the agent gets: characters you could not see are spelled out.
+export const sealOf = (issue) => `${issue.title}\n\n${issue.body ?? ""}`.replace(/\r\n/g, "\n")
+  .replace(/(?!\ufe0f)[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/gu, (c) => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`);
 
 // Filtered before the agent sees it: anyone can comment on a public pull request.
 export const feedbackPrompt = (n) => {

@@ -2,7 +2,7 @@
 
 import { exec, shared } from "herdr";
 import { IDENTIFY, isTrusted, repoId } from "./trust.js";
-import { safePaths } from "./extras.js";
+import { safePaths, COPY } from "./extras.js";
 
 // Resolves with stdout; rejects with what the program said.
 export async function call(cmd, args, cwd, on, timeout = 120000) {
@@ -19,15 +19,19 @@ export async function trusted(cwd, on) {
   return { dir, root, name: dir.replace(/\/\.git$/, "").split("/").pop() };
 }
 
-// Copies only regular files, and never through a link that leads out of the new worktree.
-const COPY = '[ -f "$1/$3" ] && [ ! -L "$1/$3" ] || exit 0\nd=$(dirname "$2/$3"); mkdir -p "$d" || exit 1\n' +
-  'case "$(cd "$d" && pwd -P)/" in "$(cd "$2" && pwd -P)"/*) cp -n "$1/$3" "$2/$3";; *) exit 1;; esac';
-
 // What you said a new worktree of this repository needs, before an agent goes to work in it.
-export async function addWorktree(dir, path, args) {
+// If any of that fails, the worktree and branch made here are taken away again, so it can be retried.
+export async function addWorktree(dir, path, branch, base) {
+  // checked here, at the moment git would run the repository's hooks
+  if (!isTrusted(shared("lcars.trusted"), null, dir)) throw new Error("Repository is no longer trusted.");
   const main = dir.replace(/\/\.git$/, "");
-  await call("git", ["worktree", "add", ...args], main);
-  const setup = shared("lcars.setup")?.[dir];
-  for (const file of safePaths(setup?.files)) await call("sh", ["-c", COPY, "sh", main, path, file]);
-  if (setup?.command) await call("sh", ["-lc", setup.command], path, null, 600000);
+  await call("git", ["worktree", "add", "--no-track", "-b", branch, path, base], main);
+  try {
+    const setup = shared("lcars.setup")?.[dir];
+    for (const file of safePaths(setup?.files)) await call("sh", ["-c", COPY, "sh", main, path, file]);
+    if (setup?.command) await call("sh", ["-lc", setup.command], path, null, 600000);
+  } catch (e) {
+    await call("git", ["worktree", "remove", "--force", path], main).then(() => call("git", ["branch", "-D", branch], main)).catch(() => {});
+    throw new Error(`Setup failed: ${String(e).slice(0, 200)}`);
+  }
 }

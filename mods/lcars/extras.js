@@ -35,3 +35,16 @@ export function codexStats(text) {
   }
   return null;
 }
+
+// sh -c COPY sh <main> <worktree> <file>: a regular file, never through a link on either side, never over anything.
+export const COPY = `set -f
+[ -f "$1/$3" ] && [ ! -L "$1/$3" ] || exit 0
+if [ -e "$2/$3" ] || [ -L "$2/$3" ]; then exit 0; fi
+from=$1; to=$2; IFS=/
+for part in $(dirname "$3"); do
+  [ "$part" = . ] && continue
+  from="$from/$part"; to="$to/$part"
+  if [ -L "$from" ] || [ -L "$to" ]; then exit 1; fi
+  [ -d "$to" ] || mkdir "$to" || exit 1
+done
+cp "$1/$3" "$2/$3"`;

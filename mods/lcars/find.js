@@ -49,7 +49,7 @@ export class Find {
       // only once something is typed, or they bury the rest
       ...(this.query.trim() ? [
         ...this.issues.map((i) => ({ kind: "ISSUE", text: `#${i.number} ${i.title}`, go: () => { close(); exec("gh", ["issue", "view", String(i.number), "--web"], { cwd: at.cwd, on: at.on }); } })),
-        ...this.files.map((f) => ({ kind: "FILE", text: f, go: () => { close(); run("terminal.open", { folder: this.root, place: "tab", argv: ["sh", "-lc", 'exec ${VISUAL:-${EDITOR:-less}} "$1"', "sh", `./${f}`] }); } })),
+        ...(at.on ? [] : this.files).map((f) => ({ kind: "FILE", text: f, go: () => { close(); run("terminal.open", { folder: this.root, place: "tab", argv: ["sh", "-lc", 'exec ${VISUAL:-${EDITOR:-less}} "$1"', "sh", `./${f}`] }); } })),
       ] : []),
       { kind: "VIEW", text: "Commit history", go: view("commits", { width: 0.7, height: 0.8 }) },
       { kind: "VIEW", text: "Worktrees", go: view("trees", { width: 0.65, height: 0.75 }) },

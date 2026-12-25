@@ -40,6 +40,7 @@ export class Worktrees {
           } catch { return { ...w, main: i === 0, gone: true }; }
         }));
         this.root = main;
+        this.dir = repo.dir;
       } catch (e) { this.note = String(e).slice(0, 300); }
       cx.notify();
     });
@@ -69,7 +70,8 @@ export class Worktrees {
   }
 
   save(cx) {
-    setShared("lcars.setup", { ...shared("lcars.setup"), [props().dir]: { files: this.files.trim(), command: this.command.trim() } });
+    if (!this.dir) { this.note = "OPEN THIS FROM A TRUSTED REPOSITORY ON THIS COMPUTER FIRST."; return cx.notify(); }
+    setShared("lcars.setup", { ...shared("lcars.setup"), [this.dir]: { files: this.files.trim(), command: this.command.trim() } });
     this.note = "SETUP SAVED";
     cx.notify();
   }

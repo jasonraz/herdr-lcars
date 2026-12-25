@@ -43,3 +43,16 @@ export function families(rows) {
   }
   return [...spaces];
 }
+
+// `trees`: [{repo, loose: [files], commits: {sha: [files]}}]. Each tree's own files.
+export function ownFiles(trees) {
+  return trees.map((t) => {
+    const others = trees.filter((o) => o !== t && o.repo === t.repo);
+    const mine = Object.entries(t.commits).filter(([sha]) => !others.some((o) => o.commits[sha])).flatMap(([, files]) => files);
+    return { ...t, files: [...new Set([...t.loose, ...mine])] };
+  });
+}
+
+// From `git log --format=%x01%H --name-only`.
+export const commitFiles = (text) => Object.fromEntries(text.split("\x01").filter(Boolean)
+  .map((block) => { const [sha, ...files] = block.split("\n").filter(Boolean); return [sha, files]; }));

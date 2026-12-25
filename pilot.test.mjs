@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseConflicts, resolveConflicts, hasMarkers } from "./mods/lcars/conflicts.js";
 import { step, running, parseFindings, worktreePath, ROUNDS } from "./mods/lcars/pilot.js";
-import { collisions, changedFiles, claudeFolder, contextTokens, families } from "./mods/lcars/sense.js";
+import { collisions, changedFiles, claudeFolder, contextTokens, families, ownFiles, commitFiles } from "./mods/lcars/sense.js";
 
 test("conflicts round-trip, keeping CRLF and dropping the base", () => {
   const text = "a\r\n<<<<<<< HEAD\r\nours\r\n||||||| x\r\nbase\r\n=======\r\ntheirs\r\n>>>>>>> b\r\nz";
@@ -68,4 +68,12 @@ test("forged markers in a side are spotted", () => {
   assert.equal(hasMarkers("a\n>>>>>>> fake\nb"), true);
   assert.equal(hasMarkers("=======\r\n"), true);
   assert.equal(hasMarkers("========\n// <<<<<<< not at the start"), false);
+});
+
+test("shared commits are nobody's edit, and START skips the queue", () => {
+  const trees = ownFiles([{ repo: "r", loose: ["x"], commits: commitFiles("\x01aaa\n\nshared\n\x01bbb\n\nmine\n") },
+    { repo: "r", loose: [], commits: { aaa: ["shared"] } }]);
+  assert.deepEqual(trees.map((t) => t.files), [["x", "mine"], []]);
+  const job = { stage: "queued", now: true };
+  assert.equal(step(job, {}, [{ stage: "working" }, { stage: "working" }, job], 2).action, "start");
 });

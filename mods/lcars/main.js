@@ -126,6 +126,8 @@ export default class Lcars extends View {
         .children(list.map((a) => this.member(t, a, now, clashing.has(a.address), demo ? null : (lead = a.depth ? lead : a.address), leads))))
       .when(list.length === 0, (el) => el.child(
         div().px(10).py(8).flex_none().text_color(GOLD).child("NO CREW ABOARD")))
+      .when(Boolean(shared("lcars.notice")), (el) => el.child(div().id("notice").flex_none().p(8).bg(t.blocked).text_color(INK).text_size(12).cursor_pointer()
+        .on_click(() => setShared("lcars.notice", null)).child(shared("lcars.notice"))))
       .when(away.length > 0 || !seen, (el) => el.child(v_flex().id("away").flex_none().p(8).gap(2).bg(GOLD).text_color(INK).text_size(12).cursor_pointer()
         .on_click(() => setShared("lcars.looked", Date.now()))
         .child(div().text_size(14).child(seen ? "WHILE YOU WERE AWAY" : "WELCOME ABOARD"))
@@ -184,7 +186,14 @@ export default class Lcars extends View {
       .cursor_pointer().hover((s) => s.opacity(0.8))
       .when(Boolean(family), (el) => el
         .on_mouse_down("left", () => { this.pressed = this.over = family; })
-        .on_mouse_move((_e, cx) => { if (this.pressed && this.over !== family) { this.over = family; cx.notify(); } })
+        .on_mouse_move((e, cx) => {
+          if (!this.pressed) return;
+          // let go somewhere else: the button is no longer down
+          if (e.pressed_button !== "left") this.pressed = this.over = null;
+          else if (this.over === family) return;
+          else this.over = family;
+          cx.notify();
+        })
         .on_mouse_up("left", (_e, cx) => this.drop(a, family, leads, cx)))
       .when(Boolean(this.pressed) && this.over === family && this.pressed !== family && !a.depth, (el) => el.border_2().border_color(t.foreground))
       .when(this.pressed === family && this.over !== family, (el) => el.opacity(0.5))

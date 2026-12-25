@@ -3,7 +3,7 @@
 
 import { exec, hc, run, agents, panes, knownAgents, shared, setShared, readTextFile, home, spaces } from "herdr";
 import { step, parseFindings, reviewPrompt, worktreePath } from "./pilot.js";
-import { collisions, changedFiles, claudeFolder, contextTokens } from "./sense.js";
+import { collisions, ownFiles, commitFiles, changedFiles, claudeFolder, contextTokens } from "./sense.js";
 import { codexStats } from "./extras.js";
 import { inCheckout, issueBranch, issuePrompt, tail } from "./logic.js";
 import { call, trusted, addWorktree } from "./repo.js";
@@ -12,7 +12,8 @@ import { isTrusted } from "./trust.js";
 // A cap on agents working at once, across every repository. 0 is no cap.
 export const atLimit = () => {
   const limit = shared("lcars.limit") ?? 0;
-  return limit > 0 && agents().filter((a) => a.status === "working").length >= limit;
+  // an agent being set up counts before it reports anything
+  return limit > 0 && agents().filter((a) => a.status === "working").length + jobs().filter((j) => j.stage === "starting").length >= limit;
 };
 
 export const jobs = () => shared("lcars.jobs") ?? [];
@@ -62,9 +63,11 @@ async function act(action, job) {
     const main = job.dir.replace(/\/\.git$/, "");
     const head = await exec("git", ["rev-parse", "--verify", "-q", "origin/HEAD"], { cwd: main });
     const base = head.code === 0 ? "origin/HEAD" : "HEAD";
-    await addWorktree(job.dir, job.path, ["--no-track", "-b", job.branch, job.path, base]);
+    await addWorktree(job.dir, job.path, job.branch, base);
     const agent = await installed();
     run("tab.new", { space: job.space, name: `#${job.number}`, folder: job.path, argv: agent.run, task: issuePrompt(job.number, job.approved), focus: false });
+    // the wait for the agent starts now, not before a long setup
+    patchJob(job.id, { at: Date.now() });
   } else if (action === "check") {
     patchJob(job.id, { result: null });
     once(`check ${job.id}`, async () => patchJob(job.id, { result: await runCheck(job.path, checks) }));
@@ -107,16 +110,30 @@ async function advance(id) {
 
 // shortcut: a fix that finishes between two ticks is never seen working and waits; DROP it or push it along by hand.
 export function tick() {
+  launch();
   for (const j of jobs()) once(j.id, () => advance(j.id));
 }
 
-export function queue(cards, { root, dir, name, space, auto }) {
+export function queue(cards, { root, dir, name, space, auto, now = false }) {
   const known = new Set(jobs().map((j) => j.id));
   const added = cards.filter((c) => !known.has(`${dir}#${c.number}`)).map((c) => {
     const branch = issueBranch(c);
-    return { id: `${dir}#${c.number}`, number: c.number, title: c.title, approved: c.approved ?? null, root, dir, space, auto, branch, path: worktreePath(home(), name, branch), stage: "queued" };
+    return { id: `${dir}#${c.number}`, number: c.number, title: c.title, approved: c.approved ?? null, root, dir, space, auto, now, branch, path: worktreePath(home(), name, branch), stage: "queued" };
   });
   setJobs([...jobs(), ...added]);
+}
+
+// A task in its own worktree, asked for by the Start dialog. Taken off the list first, so it happens once.
+function launch() {
+  const [next, ...rest] = shared("lcars.launches") ?? [];
+  if (!next) return;
+  setShared("lcars.launches", rest);
+  once(`launch ${next.path}`, async () => {
+    try {
+      await addWorktree(next.dir, next.path, next.branch, next.base);
+      run("tab.new", { space: next.space, folder: next.path, argv: next.argv, ...(next.task ? { task: next.task } : {}) });
+    } catch (e) { setShared("lcars.notice", `${next.branch}: ${String(e).slice(0, 200)}`); }
+  });
 }
 
 const last = new Map();
@@ -152,10 +169,9 @@ export function sense() {
           // takes no index lock, so it never trips up an agent's own git
           const status = await call("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain", "-z", "--no-renames"], repo.root);
           const branch = (await call("git", ["branch", "--show-current"], repo.root)).trim();
-          // what the branch already committed collides just as much as what is still loose
-          const committed = await exec("git", ["diff", "--name-only", "-z", "--no-ext-diff", "origin/HEAD...HEAD"], { cwd: repo.root });
-          const files = new Set([...changedFiles(status), ...(committed.code === 0 ? committed.stdout.split("\0").filter(Boolean) : [])]);
-          trees.set(repo.root, { root: repo.root, repo: repo.dir, branch, files: [...files], agents: [] });
+          // what the branch committed collides just as much as what is still loose
+          const log = await exec("git", ["-c", "core.quotePath=false", "log", "--no-show-signature", "--no-ext-diff", "--format=%x01%H", "--name-only", "origin/HEAD..HEAD"], { cwd: repo.root });
+          trees.set(repo.root, { root: repo.root, repo: repo.dir, branch, loose: changedFiles(status), commits: log.code === 0 ? commitFiles(log.stdout) : {}, agents: [] });
         }
         trees.get(repo.root).agents.push(p.terminal);
         branches[p.terminal] = trees.get(repo.root).branch;
@@ -178,7 +194,7 @@ export function sense() {
       if (stats?.context) context[p.terminal] = stats.context;
       if (stats?.used) used[p.terminal] = stats.used;
     }
-    const next = { context, branches, used, collisions: collisions([...trees.values()]) };
+    const next = { context, branches, used, collisions: collisions(ownFiles([...trees.values()])) };
     if (JSON.stringify(next) !== JSON.stringify(shared("lcars.sense"))) setShared("lcars.sense", next);
   });
 }

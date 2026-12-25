@@ -102,3 +102,8 @@ test("outsiders' text is frozen or filtered", () => {
   assert.match(feedbackPrompt(3), /select\(\.authorAssociation=="OWNER"/);
   assert.doesNotMatch(feedbackPrompt(3), /--comments/);
 });
+
+test("hidden characters in an outsider's issue are spelled out", () => {
+  const [i] = toIssues([{ number: 1, title: "t\u200b", body: "a\r\nb\u{e0041}<!-- c -->", author_association: "NONE" }]);
+  assert.equal(i.seal, "t<U+200B>\n\na\nb<U+E0041><!-- c -->");
+});

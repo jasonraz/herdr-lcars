@@ -104,7 +104,8 @@ export class Pulls {
 
   send(kind, cx) {
     const text = this.text.trim();
-    if (kind !== "approve" && !text && !this.notes.length) { this.note = "WRITE SOMETHING FIRST."; return cx.notify(); }
+    // GitHub wants a reason with a request for changes
+    if (kind !== "approve" && !text && (kind === "changes" || !this.notes.length)) { this.note = "WRITE SOMETHING FIRST."; return cx.notify(); }
     const event = { comment: "COMMENT", approve: "APPROVE", changes: "REQUEST_CHANGES" }[kind];
     this.work(cx, async (cx) => {
       // the review file is written on this computer
