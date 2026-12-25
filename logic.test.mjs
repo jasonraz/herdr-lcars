@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout, toIssues, issuePrompt } from "./mods/lcars/logic.js";
+import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout, toIssues, issuePrompt, feedbackPrompt } from "./mods/lcars/logic.js";
 import { hunkPatch, quoted } from "./mods/lcars-changes/hunk.js";
 
 test("slug keeps only what a branch name can safely hold", () => {
@@ -92,4 +92,13 @@ test("outside authors are marked and comments are not asked for", () => {
     { number: 2, title: "b", user: { login: "x" }, author_association: "NONE" }, { number: 3, pull_request: {} }];
   assert.deepEqual(toIssues(list).map((i) => [i.number, i.outside]), [[1, false], [2, true]]);
   assert.doesNotMatch(issuePrompt(2), /--comments/);
+});
+
+test("outsiders' text is frozen or filtered", () => {
+  const [mine, theirs] = toIssues([{ number: 1, title: "a", author_association: "OWNER" }, { number: 2, title: "b", body: "c", author_association: "NONE" }]);
+  assert.deepEqual([mine.seal, theirs.seal], [null, "b\n\nc"]);
+  assert.match(issuePrompt(2, "/g/f.md"), /approved copy.*\/g\/f\.md/);
+  assert.doesNotMatch(issuePrompt(2, "/g/f.md"), /gh issue view/);
+  assert.match(feedbackPrompt(3), /select\(\.authorAssociation=="OWNER"/);
+  assert.doesNotMatch(feedbackPrompt(3), /--comments/);
 });

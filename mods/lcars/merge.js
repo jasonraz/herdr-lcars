@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, readTextFile, writeTextFile, props, theme, checking } from "herdr";
 import { call, trusted } from "./repo.js";
-import { parseConflicts, resolveConflicts } from "./conflicts.js";
+import { parseConflicts, resolveConflicts, hasMarkers } from "./conflicts.js";
 import { ORANGE, GOLD, BLUE, INK, frame, pill } from "./ui.js";
 
 export class Merge {
@@ -30,6 +30,15 @@ export class Merge {
   async open(file) {
     this.file = file;
     this.picks = [];
+    this.parts = null;
+    // base, ours and theirs as git holds them, before any markers were written
+    for (const stage of [1, 2, 3]) {
+      const side = await exec("git", ["cat-file", "blob", `:${stage}:${file}`], { cwd: this.root });
+      if (side.code === 0 && hasMarkers(side.stdout)) {
+        this.note = "This file has its own lines that look like conflict markers. Settle it in the terminal.";
+        return;
+      }
+    }
     this.original = await readTextFile(`${this.root}/${file}`);
     this.parts = this.original === null ? null : parseConflicts(this.original);
     this.note = this.parts?.some((p) => !("text" in p)) ? null

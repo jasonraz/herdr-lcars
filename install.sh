@@ -10,3 +10,5 @@ cp "$repo/layouts/lcars.json" "$target/layouts/"
 herdr-app check "$target/mods/lcars"
 herdr-app check "$target/mods/lcars-changes"
 echo "Installed. Show it with: herdr-app do layout.switch --name lcars"
+# Shortcuts: free ctrl-alt combos only.
+python3 "$repo/keys.py" "$target/keys.json"

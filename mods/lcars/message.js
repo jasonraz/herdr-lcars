@@ -5,14 +5,15 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, hc, theme, shared, setShared } from "herdr";
 import { crew } from "./model.js";
+import { draft, keepDraft } from "./drafts.js";
 import { ORANGE, GOLD, INK, frame, pill, nameOf, close } from "./ui.js";
 
 export class Message {
   constructor(cx) {
     this.to = new Set();
-    this.text = "";
-    this.input = InputState.new({ placeholder: "Message to the selected agents" });
-    this.input.on("change", (_e, cx) => { this.text = this.input.value(); cx.notify(); });
+    this.text = draft("message");
+    this.input = InputState.new({ value: this.text, placeholder: "Message to the selected agents" });
+    this.input.on("change", (_e, cx) => { this.text = this.input.value(); keepDraft("message", this.text); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.send(cx));
     this.input.focus();
     cx.timer.after(600, () => this.input.focus());
@@ -39,7 +40,7 @@ export class Message {
         } catch (e) { failed.push(`${nameOf(a)}: ${e}`); }
       }));
       this.busy = false;
-      if (!failed.length) return close();
+      if (!failed.length) { keepDraft("message", ""); return close(); }
       this.note = failed.join(" · ").slice(0, 400);
       cx.notify();
     });

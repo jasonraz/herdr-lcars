@@ -7,9 +7,12 @@ import { agents, terminals, panes, props, run, theme, shared, setShared, setAgen
 import { tick, watchFinish, sense } from "./background.js";
 import { StarMap } from "./map.js";
 import { Settings } from "./settings.js";
+import { Commits } from "./commits.js";
+import { Worktrees } from "./worktrees.js";
+import { trusted } from "./repo.js";
 import { Top, showTop } from "./top.js";
 import { demoCrew } from "./demo.js";
-import { crew, counts, duration } from "./model.js";
+import { crew, counts, duration, sortCrew, moved } from "./model.js";
 import { ORANGE, GOLD, LILAC, BLUE, INK, applyLook, pill, jump, nameOf, location, openView, openReply } from "./ui.js";
 import { GitStrip } from "./git.js";
 import { Branches } from "./branches.js";
@@ -26,11 +29,29 @@ import { Merge } from "./merge.js";
 import { Pulls } from "./prs.js";
 import { sharedCheckout } from "./logic.js";
 
-const VIEWS = { git: GitStrip, branches: Branches, replybar: ReplyBar, wall: Wall, message: Message, launch: Launch, board: Issues, timeline: History, find: Find, tools: Tools, stashes: Stashes, merge: Merge, prs: Pulls, map: StarMap, settings: Settings, top: Top };
+const VIEWS = { git: GitStrip, branches: Branches, replybar: ReplyBar, wall: Wall, message: Message, launch: Launch, board: Issues, timeline: History, find: Find, tools: Tools, stashes: Stashes, merge: Merge, prs: Pulls, map: StarMap, settings: Settings, top: Top, commits: Commits, trees: Worktrees };
 const LABEL = { blocked: "NEEDS YOU", done: "DONE", working: "WORKING", idle: "IDLE" };
 
-const pulse = (el) => el.loop("opacity", { from: 0.45, to: 1, period: 900 });
+const SORTS = [["urgent", "URGENT"], ["project", "PROJECT"], ["name", "NAME"], ["time", "LONGEST"], ["context", "CONTEXT"], ["mine", "MY ORDER"]];
+const pulse = (el) => shared("lcars.still") ? el : el.loop("opacity", { from: 0.45, to: 1, period: 900 });
 const answer = (a) => (a.status === "blocked" && !a.helper ? openReply(a) : jump(a));
+
+function rightColumn(show) {
+  run("layout.hide", { id: show === "files" ? "git" : "files" });
+  run("layout.show", { id: show });
+  setShared("lcars.files", show === "files");
+}
+
+// Views that need the repository's own folder and name.
+function inRepo(role, size, cx) {
+  cx.spawn(async () => {
+    const at = location();
+    try {
+      const repo = await trusted(at.cwd, at.on);
+      openView(role, { ...at, cwd: repo.root, dir: repo.dir }, size);
+    } catch { openView(role, at, size); }
+  });
+}
 
 // The bar's buttons, also reachable from keys and the command palette.
 const OPEN = {
@@ -40,10 +61,14 @@ const OPEN = {
   message: () => openView("message", {}, { width: 0.45, height: 0.7 }),
   start: () => openView("launch", location(), { width: 0.45, height: 0.45 }),
   find: () => openView("find", location(), { width: 0.45, height: 0.6 }),
-  git: () => run("layout.toggle", { id: "git" }),
+  // Files and Git share the right-hand column: showing one puts the other away.
+  files: () => rightColumn(shared("lcars.files") ? "git" : "files"),
+  git: () => (shared("lcars.files") ? rightColumn("git") : run("layout.toggle", { id: "git" })),
   crew: () => run("layout.toggle", { id: "side" }),
   map: () => showTop("map"),
-  settings: () => openView("settings", {}, { width: 0.5, height: 0.65 }),
+  settings: () => openView("settings", {}, { width: 0.5, height: 0.75 }),
+  commits: (cx) => inRepo("commits", { width: 0.7, height: 0.8 }, cx),
+  trees: (cx) => inRepo("trees", { width: 0.65, height: 0.75 }, cx),
   prs: () => openView("prs", location(), { width: 0.6, height: 0.85 }),
   inbox: () => openView("prs", { ...location(), tab: "inbox" }, { width: 0.6, height: 0.85 }),
   stashes: () => openView("stashes", location(), { width: 0.45, height: 0.5 }),
@@ -61,7 +86,7 @@ export default class Lcars extends View {
     // The bar is always on screen, so it keeps the history and answers the commands.
     cx.timer.every(5000, () => { recordNow(); watchFinish(); tick(); });
     cx.timer.every(20000, () => sense());
-    cx.spawn(async () => { for (;;) OPEN[await nextCommand()]?.(); });
+    cx.spawn(async (cx) => { for (;;) OPEN[await nextCommand()]?.(cx); });
   }
 
   render(cx) {
@@ -72,7 +97,11 @@ export default class Lcars extends View {
 
   side() {
     const t = theme(), demo = shared("lcars.demo");
-    const list = demo ? demoCrew() : crew(agents(), terminals());
+    const keys = shared("lcars.sort") ?? ["urgent"];
+    const list = demo ? demoCrew() : sortCrew(crew(agents(), terminals()), keys,
+      { order: shared("lcars.order"), context: shared("lcars.sense")?.context, name: nameOf });
+    const leads = list.filter((a) => !a.depth).map((a) => a.address);
+    let lead = null;
     if (!demo) setAgentOrder(list.filter((a) => !a.helper).map((a) => a.address));
     const now = Date.now();
     const seen = shared("lcars.looked") ?? 0;
@@ -84,8 +113,17 @@ export default class Lcars extends View {
     return v_flex().size_full().gap(4).text_size(14)
       .child(div().h(72).flex_none().rounded_tl(44).bg(ORANGE).text_color(INK)
         .flex().items_end().justify_end().px(10).pb(4).text_size(16).child(`CREW ${list.length}`))
+      .child(div().id("sort").h(22).flex_none().px(10).flex().items_center().justify_end().bg(LILAC).text_color(INK).text_size(12)
+        .cursor_pointer().hover((s) => s.opacity(0.8)).on_click((_e, cx) => { this.sorting = !this.sorting; cx.notify(); })
+        .child(div().truncate().child(`SORT: ${keys.map((k) => SORTS.find(([id]) => id === k)?.[1]).join(" › ")}`)))
+      .when(Boolean(this.sorting), (el) => el.child(h_flex().flex_none().flex_wrap().gap(4).children(SORTS.map(([id, label]) => {
+        const at = keys.indexOf(id);
+        return pill(`sort-${id}`, at < 0 ? t.raised : GOLD, at >= 0 && keys.length > 1 ? `${at + 1} ${label}` : label, () => this.sortBy(id, keys))
+          .text_size(12).when(at < 0, (p) => p.text_color(t.foreground));
+      }))))
       .child(v_flex().id("crew").flex_shrink(1).min_h(0).gap(4).overflow_y_scrollbar()
-        .children(list.map((a) => this.member(t, a, now, clashing.has(a.address)))))
+        .on_mouse_up("left", (_e, cx) => { this.pressed = this.over = null; cx.notify(); })
+        .children(list.map((a) => this.member(t, a, now, clashing.has(a.address), demo ? null : (lead = a.depth ? lead : a.address), leads))))
       .when(list.length === 0, (el) => el.child(
         div().px(10).py(8).flex_none().text_color(GOLD).child("NO CREW ABOARD")))
       .when(away.length > 0 || !seen, (el) => el.child(v_flex().id("away").flex_none().p(8).gap(2).bg(GOLD).text_color(INK).text_size(12).cursor_pointer()
@@ -97,6 +135,25 @@ export default class Lcars extends View {
       .child(div().id("new-tab").h(56).flex_none().rounded_bl(32).bg(BLUE).text_color(INK)
         .flex().items_end().justify_end().px(10).pb(6).cursor_pointer().hover((s) => s.opacity(0.8))
         .on_click(() => run("tab.new", {})).child("NEW TAB"));
+  }
+
+  // Criteria stack in the order picked. "Urgent" and "My order" are whole orders, so they stand alone.
+  sortBy(id, keys) {
+    const alone = id === "urgent" || id === "mine";
+    let next = alone ? [id] : keys.filter((k) => k !== "urgent" && k !== "mine");
+    if (!alone) next = next.includes(id) ? next.filter((k) => k !== id) : [...next, id];
+    setShared("lcars.sort", next.length ? next : ["urgent"]);
+  }
+
+  // Dragging onto another family moves this one there and switches to your own order.
+  drop(a, family, leads, cx) {
+    const from = this.pressed, over = this.over;
+    this.pressed = this.over = null;
+    if (from && over && from !== over) {
+      setShared("lcars.order", moved(leads, from, over));
+      setShared("lcars.sort", ["mine"]);
+    } else if (from === family) answer(a);
+    cx.notify();
   }
 
   // What's known about the focused agent.
@@ -116,7 +173,7 @@ export default class Lcars extends View {
       .when(Boolean(result), (el) => el.child(line(`CHECKS ${result.ok ? "PASSED" : "FAILED"} ${duration(result.at, now)} AGO`, result.ok ? t.working : t.blocked)));
   }
 
-  member(t, a, now, clashing) {
+  member(t, a, now, clashing, family, leads) {
     const sense = shared("lcars.sense") ?? {}, tokens = sense.context?.[a.address], files = sense.collisions?.[a.address];
     const cwd = panes().find((p) => p.terminal === a.address)?.cwd;
     const result = Object.entries(shared("lcars.results") ?? {}).find(([root]) => cwd === root || cwd?.startsWith(`${root}/`))?.[1];
@@ -124,7 +181,13 @@ export default class Lcars extends View {
       result && !result.ok && "✗ CHECKS FAILED", tokens > 150000 && `CONTEXT ${Math.round(tokens / 1000)}K`].filter(Boolean);
     const color = t[a.status] ?? t.idle;
     const row = v_flex().id(`crew-${a.address}`).flex_none().px(10).py(4).bg(color).text_color(INK)
-      .cursor_pointer().hover((s) => s.opacity(0.8)).on_click(() => { if (!shared("lcars.demo")) answer(a); })
+      .cursor_pointer().hover((s) => s.opacity(0.8))
+      .when(Boolean(family), (el) => el
+        .on_mouse_down("left", () => { this.pressed = this.over = family; })
+        .on_mouse_move((_e, cx) => { if (this.pressed && this.over !== family) { this.over = family; cx.notify(); } })
+        .on_mouse_up("left", (_e, cx) => this.drop(a, family, leads, cx)))
+      .when(Boolean(this.pressed) && this.over === family && this.pressed !== family && !a.depth, (el) => el.border_2().border_color(t.foreground))
+      .when(this.pressed === family && this.over !== family, (el) => el.opacity(0.5))
       .when(a.depth > 0, (el) => el.ml(Math.min(a.depth, 3) * 18).rounded_bl(14))
       .when(a.focused, (el) => el.border_l(10).border_color(t.foreground))
       .child(div().truncate().text_size(16).child(nameOf(a).toUpperCase()))
@@ -161,6 +224,7 @@ export default class Lcars extends View {
         .child(button("prs", BLUE))
         .child(button("timeline", LILAC))
         .child(button("crew", GOLD))
+        .child(button("files", BLUE))
         .child(button("git", ORANGE))
         .child(button("settings", LILAC))
         .child(div().flex_1().min_w(0))

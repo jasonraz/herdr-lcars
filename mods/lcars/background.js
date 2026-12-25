@@ -4,9 +4,16 @@
 import { exec, hc, run, agents, panes, knownAgents, shared, setShared, readTextFile, home, spaces } from "herdr";
 import { step, parseFindings, reviewPrompt, worktreePath } from "./pilot.js";
 import { collisions, changedFiles, claudeFolder, contextTokens } from "./sense.js";
+import { codexStats } from "./extras.js";
 import { inCheckout, issueBranch, issuePrompt, tail } from "./logic.js";
-import { call, trusted } from "./repo.js";
+import { call, trusted, addWorktree } from "./repo.js";
 import { isTrusted } from "./trust.js";
+
+// A cap on agents working at once, across every repository. 0 is no cap.
+export const atLimit = () => {
+  const limit = shared("lcars.limit") ?? 0;
+  return limit > 0 && agents().filter((a) => a.status === "working").length >= limit;
+};
 
 export const jobs = () => shared("lcars.jobs") ?? [];
 export const setJobs = (list) => setShared("lcars.jobs", list);
@@ -55,9 +62,9 @@ async function act(action, job) {
     const main = job.dir.replace(/\/\.git$/, "");
     const head = await exec("git", ["rev-parse", "--verify", "-q", "origin/HEAD"], { cwd: main });
     const base = head.code === 0 ? "origin/HEAD" : "HEAD";
-    await call("git", ["worktree", "add", "--no-track", "-b", job.branch, job.path, base], main);
+    await addWorktree(job.dir, job.path, ["--no-track", "-b", job.branch, job.path, base]);
     const agent = await installed();
-    run("tab.new", { space: job.space, name: `#${job.number}`, folder: job.path, argv: agent.run, task: issuePrompt(job.number), focus: false });
+    run("tab.new", { space: job.space, name: `#${job.number}`, folder: job.path, argv: agent.run, task: issuePrompt(job.number, job.approved), focus: false });
   } else if (action === "check") {
     patchJob(job.id, { result: null });
     once(`check ${job.id}`, async () => patchJob(job.id, { result: await runCheck(job.path, checks) }));
@@ -88,6 +95,7 @@ async function advance(id) {
     facts.findings = parseFindings((await readTextFile(`${job.path}/${REVIEW_FILE}`).catch(() => null)) ?? "");
     if (facts.findings) await exec("rm", ["-f", `${job.path}/${REVIEW_FILE}`]);
   }
+  if (job.stage === "queued" && atLimit()) return;
   const next = step(job, facts, all, shared("lcars.queue")?.max ?? 2);
   if (!next) return;
   const terminal = job.terminal ?? (next.job.stage === "working" ? agent?.terminal : undefined);
@@ -106,7 +114,7 @@ export function queue(cards, { root, dir, name, space, auto }) {
   const known = new Set(jobs().map((j) => j.id));
   const added = cards.filter((c) => !known.has(`${dir}#${c.number}`)).map((c) => {
     const branch = issueBranch(c);
-    return { id: `${dir}#${c.number}`, number: c.number, title: c.title, root, dir, space, auto, branch, path: worktreePath(home(), name, branch), stage: "queued" };
+    return { id: `${dir}#${c.number}`, number: c.number, title: c.title, approved: c.approved ?? null, root, dir, space, auto, branch, path: worktreePath(home(), name, branch), stage: "queued" };
   });
   setJobs([...jobs(), ...added]);
 }
@@ -136,7 +144,7 @@ export function watchFinish() {
 export function sense() {
   once("sense", async () => {
     const live = panes().filter((p) => p.status && p.terminal && p.cwd && !p.terminal.includes("/"));
-    const trees = new Map(), context = {}, branches = {};
+    const trees = new Map(), context = {}, branches = {}, used = {};
     for (const p of live) {
       try {
         const repo = await trusted(p.cwd, null);
@@ -144,7 +152,10 @@ export function sense() {
           // takes no index lock, so it never trips up an agent's own git
           const status = await call("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain", "-z", "--no-renames"], repo.root);
           const branch = (await call("git", ["branch", "--show-current"], repo.root)).trim();
-          trees.set(repo.root, { root: repo.root, repo: repo.dir, branch, files: changedFiles(status), agents: [] });
+          // what the branch already committed collides just as much as what is still loose
+          const committed = await exec("git", ["diff", "--name-only", "-z", "--no-ext-diff", "origin/HEAD...HEAD"], { cwd: repo.root });
+          const files = new Set([...changedFiles(status), ...(committed.code === 0 ? committed.stdout.split("\0").filter(Boolean) : [])]);
+          trees.set(repo.root, { root: repo.root, repo: repo.dir, branch, files: [...files], agents: [] });
         }
         trees.get(repo.root).agents.push(p.terminal);
         branches[p.terminal] = trees.get(repo.root).branch;
@@ -159,7 +170,15 @@ export function sense() {
       const tokens = r.code === 0 ? contextTokens(r.stdout) : null;
       if (tokens) context[p.terminal] = tokens;
     }
-    const next = { context, branches, collisions: collisions([...trees.values()]) };
+    const codex = live.filter((p) => /codex/i.test(names.get(p.terminal) ?? ""));
+    for (const p of codex) {
+      if (codex.some((o) => o !== p && o.cwd === p.cwd)) continue;
+      const r = await exec("sh", ["-c", 'for f in $(ls -t "$1"/*/*/*/rollout-*.jsonl 2>/dev/null | head -30); do head -n 1 "$f" | grep -qF "\\"cwd\\":\\"$2\\"" && { tail -n 80 "$f"; break; }; done', "sh", `${home()}/.codex/sessions`, p.cwd]);
+      const stats = r.code === 0 ? codexStats(r.stdout) : null;
+      if (stats?.context) context[p.terminal] = stats.context;
+      if (stats?.used) used[p.terminal] = stats.used;
+    }
+    const next = { context, branches, used, collisions: collisions([...trees.values()]) };
     if (JSON.stringify(next) !== JSON.stringify(shared("lcars.sense"))) setShared("lcars.sense", next);
   });
 }

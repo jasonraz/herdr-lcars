@@ -13,6 +13,12 @@ npm test
 - **Crew:** every agent and sub-agent, those waiting for you first. A red alert opens the blocked agent's
   terminal over your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a
   large context. A card shows the focused agent; another says what happened while you were away.
+- **History and worktrees:** recent commits with authors' pictures; every worktree with its state, safe removal,
+  and the files to copy and command to run in each new one.
+- **Keyboard:** `install.sh` adds ctrl-alt shortcuts to `keys.json`, only on unused combos (listed in Settings).
+- **Files:** the FILES button swaps the Git column for Herdr's file explorer.
+- **Sorting:** by urgency, project, name, time in state or context size, stacked in the order picked, or drag
+  rows into your own order.
 - **Views:** find anything, start an agent (optionally in a new worktree), message several, wall of screens,
   timeline and log, settings (four looks, demo crew, help). All are in the command palette under LCARS.
 - **Top panel:** the wall or a map with a card per project, docked above your terminal; MAP and WALL swap or fold it.

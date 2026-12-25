@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, existsSync, readFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./mods/lcars/trust.js";
-import { crew, counts, duration, gitStatus, branchList } from "./mods/lcars/model.js";
+import { crew, counts, duration, gitStatus, branchList, sortCrew, moved } from "./mods/lcars/model.js";
 import { stageState } from "./mods/lcars-changes/stage.js";
 
 test("crew: urgent first, then longest waiting, unknown time last", () => {
@@ -125,4 +125,16 @@ test("trust: worktrees inherit, a folder borrowing a trusted config does not", (
   assert.equal(repoId(git("fake", ...IDENTIFY)), null);
   assert.ok(!isTrusted([trustKey(null, common)], null, null));
   rmSync(root, { recursive: true, force: true });
+});
+
+test("sorting keeps helpers with their lead, and dragging moves a family", () => {
+  const rows = [{ address: "a", depth: 0, space_name: "z", since: 5 }, { address: "k", depth: 1 },
+    { address: "b", depth: 0, space_name: "y", since: 1 }, { address: "c", depth: 0, space_name: "y", since: 9 }];
+  const ids = (keys, extra) => sortCrew(rows, keys, extra).map((r) => r.address).join("");
+  assert.equal(ids(["urgent"]), "akbc");
+  assert.equal(ids(["project", "time"]), "bcak");
+  assert.equal(ids(["context"], { context: { c: 9 } }), "cakb");
+  assert.equal(ids(["mine"], { order: ["b", "a"] }), "bakc");
+  assert.deepEqual(moved(["a", "b", "c"], "a", "c"), ["b", "c", "a"]);
+  assert.deepEqual(moved(["a", "b", "c"], "c", "a"), ["c", "a", "b"]);
 });

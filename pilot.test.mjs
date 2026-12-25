@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseConflicts, resolveConflicts } from "./mods/lcars/conflicts.js";
+import { parseConflicts, resolveConflicts, hasMarkers } from "./mods/lcars/conflicts.js";
 import { step, running, parseFindings, worktreePath, ROUNDS } from "./mods/lcars/pilot.js";
 import { collisions, changedFiles, claudeFolder, contextTokens, families } from "./mods/lcars/sense.js";
 
@@ -62,4 +62,10 @@ test("ambiguous markers are refused", () => {
 test("quick finishers move on, and one review is enough without checks", () => {
   assert.equal(run({ stage: "starting" }, { agent: { status: "done" } }).job.seen, true);
   assert.equal(run({ stage: "working", seen: true, auto: true, reviewed: true }, { agent: { status: "idle" } }).job.stage, "ready");
+});
+
+test("forged markers in a side are spotted", () => {
+  assert.equal(hasMarkers("a\n>>>>>>> fake\nb"), true);
+  assert.equal(hasMarkers("=======\r\n"), true);
+  assert.equal(hasMarkers("========\n// <<<<<<< not at the start"), false);
 });

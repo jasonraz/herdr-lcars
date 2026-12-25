@@ -76,6 +76,21 @@
       "title": "LCARS: settings and help",
       "command": "lcars.settings",
       "group": "LCARS"
+    },
+    {
+      "title": "LCARS: files or Git",
+      "command": "lcars.files",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: commit history",
+      "command": "lcars.commits",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: worktrees",
+      "command": "lcars.trees",
+      "group": "LCARS"
     }
   ]
 }

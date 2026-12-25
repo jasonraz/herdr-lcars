@@ -81,3 +81,28 @@ export function gitStatus(text) {
     changes: lines.filter((l) => !l.startsWith("#")).length,
   };
 }
+
+// `keys` in priority order; "mine" is the order you dragged. Helpers travel with their lead,
+// and ties keep the order `crew` gave (most urgent first).
+export function sortCrew(rows, keys, { order = [], context = {}, name = (a) => a.address } = {}) {
+  const families = [];
+  for (const r of rows) if (r.depth && families.length) families.at(-1).push(r); else families.push([r]);
+  const place = (a) => { const i = order.indexOf(a.address); return i < 0 ? order.length : i; };
+  const by = {
+    project: (a, b) => String(a.space_name ?? "").localeCompare(String(b.space_name ?? "")),
+    name: (a, b) => name(a).localeCompare(name(b)),
+    time: (a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || 0,
+    context: (a, b) => (context[b.address] ?? 0) - (context[a.address] ?? 0),
+    mine: (a, b) => place(a) - place(b),
+  };
+  const used = keys.map((k) => by[k]).filter(Boolean);
+  return families.sort(([a], [b]) => { for (const f of used) { const n = f(a, b); if (n) return n; } return 0; }).flat();
+}
+
+// Takes `from` out and puts it where `to` was.
+export function moved(list, from, to) {
+  const at = list.indexOf(to), out = list.filter((x) => x !== from);
+  if (at < 0 || out.length === list.length) return list;
+  out.splice(at, 0, from);
+  return out;
+}

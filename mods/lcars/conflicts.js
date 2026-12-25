@@ -1,5 +1,8 @@
 // Pure: splits a file with merge markers, and puts it back with a side chosen for each.
 
+// A side that already holds such a line could pass for git's own marker.
+export const hasMarkers = (text) => /^(<{7}|\|{7}|={7}|>{7})( |\r?$)/m.test(text);
+
 // Parts are {text} or {ours, theirs}; null when the markers don't pair up.
 export function parseConflicts(text) {
   const parts = [];

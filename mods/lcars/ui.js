@@ -21,7 +21,8 @@ export const applyLook = () => {
 export const INK = "#000000";
 
 export const pill = (id, color, text, onClick) =>
-  div().id(id).px(12).h(24).flex_none().rounded(12).bg(color).text_color(INK)
+  // DIN Condensed draws high in its line box, hence the top padding.
+  div().id(id).px(12).pt(3).h(24).flex_none().rounded(12).bg(color).text_color(INK)
     .flex().items_center().justify_center().cursor_pointer().hover((s) => s.opacity(0.8))
     .on_click(onClick).child(text);
 

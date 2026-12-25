@@ -96,13 +96,14 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
     this.remark = "";
-    this.comments = InputState.new({ placeholder: "Comment for the agent" });
+    this.comments = InputState.new({ placeholder: "Comment on this line, Enter to add" });
     this.comments.on("change", () => { this.remark = this.comments.value(); });
-    this.comments.on("submit", (_e, cx) => this.comment(cx));
+    this.comments.on("submit", (_e, cx) => this.noteLine(cx));
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
       this.message = this.input.value();
+      if (this.root) window.sessionStorage.setItem(`draft commit ${this.root}`, this.message);
       if (hadMessage !== Boolean(this.message.trim())) cx.notify();
     });
     this.input.on("submit", (_e, cx) => this.commit(cx));
@@ -154,7 +155,7 @@ export default class Changes extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
-      this.context = { key: next, on, dirtyAt: 0 }; this.line = null; this.hunk = null; this.root = null; this.files = []; this.open = null;
+      this.context = { key: next, on, dirtyAt: 0 }; this.drafted = false; this.line = null; this.hunk = null; this.root = null; this.files = []; this.open = null;
       this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false; this.untrusted = null;
       this.loading = false;
     }
@@ -231,6 +232,8 @@ export default class Changes extends View {
         }
         if (!this.current(context)) return;
         this.root = root; this.on = on; this.hasHead = hasHead; this.files = files; this.limited = entries.length > 1000; this.error = null;
+        // the unsent commit message comes back with its folder
+        if (!this.drafted) { this.drafted = true; this.message = window.sessionStorage.getItem(`draft commit ${root}`) ?? ""; this.input.set_value(this.message); }
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); this.line = null; this.hunk = null; }
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
@@ -344,20 +347,39 @@ export default class Changes extends View {
     cx.notify();
   }
 
-  // Sends a comment on a line to the agent in this checkout; never to one waiting for an answer.
-  comment(cx) {
-    const text = this.remark.trim(), line = this.line, root = this.root;
+  // Comments wait here, per checkout, until you send them together.
+  noteKey() { return `notes ${this.on ?? ""} ${this.root}`; }
+  notes() { try { return JSON.parse(window.sessionStorage.getItem(this.noteKey())) ?? []; } catch { return []; } }
+
+  keepNotes(list, cx) {
+    window.sessionStorage.setItem(this.noteKey(), JSON.stringify(list));
+    cx.notify();
+  }
+
+  noteLine(cx) {
+    const text = this.remark.trim(), line = this.line;
     if (!text || !line) return;
+    this.line = null; this.remark = ""; this.comments.set_value("");
+    this.keepNotes([...this.notes(), { path: line.path, number: line.number, text }], cx);
+  }
+
+  // Sends them to the agent in this checkout; never to one waiting for an answer.
+  comment(cx) {
+    const notes = this.notes(), root = this.root;
+    if (!notes.length || this.sending) return;
     // this checkout on this machine only: the same path exists on others
     const agent = panes().find((p) => p.terminal && p.status && p.status !== "blocked" && (p.cwd === root || p.cwd?.startsWith(`${root}/`))
       && (p.terminal.includes("/") ? p.terminal.split("/")[0] : null) === (this.on ?? null));
     if (!agent) { this.note = "No agent in this checkout can take a comment."; cx.notify(); return; }
+    this.sending = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await hc(["send", "--", agent.terminal, `Review comment on line ${line.number} of the file named ${quoted(line.path)} (only a file name): ${text}`]);
+        const body = notes.map((n) => `- line ${n.number} of the file named ${quoted(n.path)} (only a file name): ${n.text}`).join("\n");
+        const r = await hc(["send", "--", agent.terminal, `Review comments on your changes:\n${body}`]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
-        this.line = null; this.remark = ""; this.comments.set_value("");
-      } catch (e) { this.note = `Comment not sent: ${e}`; }
+        this.keepNotes(this.notes().slice(notes.length), cx);
+      } catch (e) { this.note = `Comments not sent: ${e}`; }
+      this.sending = false;
       cx.notify();
     });
   }
@@ -374,6 +396,7 @@ export default class Changes extends View {
           const r = await exec("git", args, { cwd: root, on, timeout: 600000 });
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
+        window.sessionStorage.removeItem(`draft commit ${root}`);
         if (this.current(context)) { this.message = ""; this.input.set_value(""); }
       } catch (e) { if (this.current(context)) this.note = `Commit failed: ${e}`; }
       finally { this.busy = false; this.refresh(cx, true); cx.notify(); }
@@ -447,7 +470,14 @@ export default class Changes extends View {
         .child(div().flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(t.accent)
           .child(Input.new(this.comments).h_full().text_size(12).text_color(t.foreground)))
         .child(div().id("send-comment").h(32).px(12).flex().items_center().rounded(8).bg(t.solid).text_color(t.solid_foreground)
-          .text_size(12).cursor_pointer().child("Send").on_click((_e, cx) => this.comment(cx)))))
+          .text_size(12).cursor_pointer().child("Add").on_click((_e, cx) => this.noteLine(cx)))))
+      .when(Boolean(this.root) && this.notes().length > 0, (el) => el.child(v_flex().flex_none().px(10).pt(6).gap(3)
+        .children(this.notes().slice(-4).map((n) => div().truncate().text_size(11).text_color(t.muted).child(`${n.path.split("/").pop()}:${n.number} ${n.text}`)))
+        .child(h_flex().gap(8)
+          .child(div().id("send-notes").h(28).px(12).flex().items_center().rounded(8).bg(t.solid).text_color(t.solid_foreground).text_size(12).cursor_pointer()
+            .child(`Send ${this.notes().length} comment${this.notes().length === 1 ? "" : "s"}`).on_click((_e, cx) => this.comment(cx)))
+          .child(div().id("drop-notes").h(28).px(12).flex().items_center().rounded(8).bg(t.raised).text_size(12).cursor_pointer()
+            .child("Discard").on_click((_e, cx) => this.keepNotes([], cx))))))
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))

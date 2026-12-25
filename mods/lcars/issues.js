@@ -2,10 +2,12 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, panes, knownAgents, run, openOverlay, shared, props, theme, checking } from "herdr";
-import { jobs, setJobs, patchJob, queue, sendTo } from "./background.js";
+import { exec, panes, knownAgents, run, home, readTextFile, writeTextFile, shared, props, theme, checking } from "herdr";
+import { jobs, setJobs, patchJob, queue, sendTo, atLimit } from "./background.js";
+import { addWorktree } from "./repo.js";
+import { worktreePath } from "./pilot.js";
 import { IDENTIFY, isTrusted, repoId } from "./trust.js";
-import { COLUMNS, board, worktrees, issueBranch, issuePrompt, toIssues } from "./logic.js";
+import { COLUMNS, board, worktrees, issueBranch, issuePrompt, toIssues, sealOf } from "./logic.js";
 import { ORANGE, GOLD, BLUE, LILAC, INK, frame, pill, close } from "./ui.js";
 
 const colors = () => [LILAC, "#99ccff", "#ff5555", GOLD, BLUE, "#9999cc"];
@@ -20,6 +22,7 @@ export class Issues {
   }
 
   load(cx) {
+    this.cx = cx;
     if (this.loading) return;
     this.loading = true;
     const { cwd, on } = props();
@@ -47,13 +50,29 @@ export class Issues {
     });
   }
 
+  // Saves the text you said yes to, after making sure it is still what GitHub holds.
+  async approve(card) {
+    const { cwd, on } = props();
+    if (on) throw new Error("An outsider's issue can only be started on this computer.");
+    const r = await exec("gh", ["api", `repos/{owner}/{repo}/issues/${card.number}`], { cwd, timeout: 60000 });
+    if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
+    if (sealOf(JSON.parse(r.stdout)) !== card.seal) {
+      this.armed = null;
+      this.load(this.cx);
+      throw new Error(`#${card.number} WAS EDITED. READ IT AGAIN.`);
+    }
+    const path = `${this.dir}/lcars-issue-${card.number}.md`;
+    await writeTextFile(path, card.seal, await readTextFile(path));
+    return path;
+  }
+
   // A worktree on the issue's branch with an agent told to read the issue.
   start(card, cx) {
     const { on, space } = props();
     if (this.starting) return;
     // The agent will read this text: someone from outside gets a look from you first.
-    if (card.outside && this.armed !== card.number) {
-      this.armed = card.number;
+    if (card.outside && this.armed !== `${card.number} ${card.seal}`) {
+      this.armed = `${card.number} ${card.seal}`;
       this.note = `#${card.number} IS BY ${card.outside}, WHO IS NOT PART OF THIS REPO. READ IT (OPEN), THEN PRESS START AGAIN.`;
       cx.notify();
       return;
@@ -64,8 +83,17 @@ export class Issues {
         const agent = (await knownAgents({ on })).find((a) => a.installed && (a.key === "claude" || a.key === "codex"));
         if (!agent) throw new Error("Neither Claude Code nor Codex is installed there.");
         const branch = issueBranch(card);
+        const approved = card.outside ? await this.approve(card) : null;
+        if (on) throw new Error("Worktrees are made on this computer only.");
+        if (atLimit()) throw new Error("The limit of agents at once is reached (Settings).");
+        const main = this.dir.replace(/\/\.git$/, "");
+        const path = worktreePath(home(), main.split("/").pop(), branch);
+        this.note = `SETTING UP #${card.number}…`;
+        cx.notify();
+        const head = await exec("git", ["rev-parse", "--verify", "-q", "origin/HEAD"], { cwd: main });
+        await addWorktree(this.dir, path, ["--no-track", "-b", branch, path, head.code === 0 ? "origin/HEAD" : "HEAD"]);
         close();
-        openOverlay({ mod: "worktree", kind: "dialog", props: { space, folder: this.root, action: "new", branch, argv: [...agent.run, issuePrompt(card.number)] } });
+        run("tab.new", { space, name: `#${card.number}`, folder: path, argv: agent.run, task: issuePrompt(card.number, approved) });
       } catch (e) { this.note = String(e); this.starting = null; cx.notify(); }
     });
   }
@@ -75,16 +103,26 @@ export class Issues {
     if (!picked.length) return;
     if (props().on) { this.note = "THE QUEUE RUNS ON THIS COMPUTER ONLY."; return cx.notify(); }
     const outside = picked.filter((c) => c.outside).map((c) => `#${c.number}`);
-    if (outside.length && this.armed !== outside.join()) {
-      this.armed = outside.join();
+    const armed = JSON.stringify(picked.filter((c) => c.outside).map((c) => [c.number, c.seal]));
+    if (outside.length && this.armed !== armed) {
+      this.armed = armed;
       this.note = `${outside.join(", ")} CAME FROM OUTSIDE THIS REPO. READ THEM, THEN PRESS QUEUE AGAIN.`;
       return cx.notify();
     }
     const name = this.dir.replace(/\/\.git$/, "").split("/").pop();
-    queue(picked, { root: this.root, dir: this.dir, name, space: props().space, auto: Boolean(this.auto) });
-    this.ticked.clear();
-    this.note = null;
-    cx.notify();
+    if (this.queuing) return;
+    this.queuing = true;
+    cx.spawn(async (cx) => {
+      try {
+        const cardsIn = [];
+        for (const c of picked) cardsIn.push(c.outside ? { ...c, approved: await this.approve(c) } : c);
+        queue(cardsIn, { root: this.root, dir: this.dir, name, space: props().space, auto: Boolean(this.auto) });
+        this.ticked.clear();
+        this.note = null;
+      } catch (e) { this.note = String(e).slice(0, 300); }
+      this.queuing = false;
+      cx.notify();
+    });
   }
 
   // Only what you left ticked goes back, quoted: it is a reviewer's words, not yours.

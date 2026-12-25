@@ -99,7 +99,7 @@ export class GitStrip {
 
   view(role, size) {
     if (!this.info?.trusted || this.at.key !== location().key) return;
-    openView(role, { cwd: this.info.root, on: this.at.on, space: this.at.space }, size);
+    openView(role, { cwd: this.info.root, on: this.at.on, space: this.at.space, dir: this.info.dir }, size);
   }
 
   tools() {
@@ -170,6 +170,9 @@ export class GitStrip {
         .child(pill("pop", LILAC, "STASHES", () => this.view("stashes", { width: 0.45, height: 0.5 })).flex_1())
         .child(pill("pr", ORANGE, "PR", () => this.view("prs", { width: 0.6, height: 0.85 })).flex_1())
         .child(pill("tools", BLUE, "CHECKS", () => this.tools()).flex_1())))
+      .when(Boolean(i?.trusted), (el) => el.child(h_flex().flex_none().gap(6)
+        .child(pill("log", GOLD, "COMMITS", () => this.view("commits", { width: 0.7, height: 0.8 })).flex_1())
+        .child(pill("trees", LILAC, "WORKTREES", () => this.view("trees", { width: 0.65, height: 0.75 })).flex_1())))
       .when(Boolean(i?.merging), (el) => el.child(h_flex().flex_none().gap(6)
         .child(pill("resolve", t.blocked, "ASK AGENT TO RESOLVE", (_e, cx) => this.resolve(cx)).flex_1())
         .child(pill("edit", GOLD, "EDIT", () => this.view("merge", { width: 0.8, height: 0.85 })))

@@ -78,6 +78,15 @@
       ]
     },
     {
+      "id": "files",
+      "type": "block",
+      "hidden": true,
+      "size": { "px": 340 },
+      "min": 260,
+      "max": 620,
+      "content": { "mod": "files", "props": { "bare": true } }
+    },
+    {
       "id": "git",
       "type": "column",
       "size": { "px": 340 },
@@ -88,7 +97,7 @@
         {
           "id": "sync",
           "type": "block",
-          "size": { "px": 170 },
+          "size": { "px": 200 },
           "content": { "mod": "lcars", "props": { "role": "git" } }
         },
         {
