@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTIFY, PEEK, isTrusted, trustKey } from "./mods/lcars/trust.js";
+import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./mods/lcars/trust.js";
 import { crew, counts, duration, gitStatus, branchList } from "./mods/lcars/model.js";
 import { stageState } from "./mods/lcars-changes/stage.js";
 
@@ -87,7 +87,42 @@ test("trust: a hostile repo runs nothing when only identified and peeked", () =>
 
   for (const args of [IDENTIFY, ...Object.values(PEEK)]) git(...args);
   assert.ok(!ran());
+  // A partial clone missing its upstream commit: walking to it would run core.sshCommand.
+  const base = git("rev-parse", "base").trim();
+  git("-c", "core.fsmonitor=false", "-c", "filter.evil.clean=cat", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-qm", "two");
+  git("config", "core.repositoryformatversion", "1");
+  git("config", "extensions.partialClone", "origin");
+  git("config", "remote.origin.url", "ssh://example.invalid/x");
+  git("config", "remote.origin.promisor", "true");
+  git("config", "core.sshCommand", "touch ran-ssh; false");
+  rmSync(join(dir, ".git/objects", base.slice(0, 2), base.slice(2)));
+  delete process.env.GIT_SSH_COMMAND;
+  for (const args of [IDENTIFY, ...Object.values(PEEK)]) git(...args);
+  assert.ok(!ran() && !existsSync(join(dir, "ran-ssh")));
+  assert.throws(() => git("rev-list", "--count", "HEAD...base")); // the control: walking does run it
+  assert.ok(existsSync(join(dir, "ran-ssh")));
+
   git("status"); // the control: this repo really is hostile
   assert.ok(ran());
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("trust: worktrees inherit, a folder borrowing a trusted config does not", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "lcars-")));
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd: join(root, cwd), stdio: "pipe" }).toString();
+  git(".", "init", "-q", "real");
+  git("real", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-qm", "one");
+  git("real", "worktree", "add", "-q", "../linked");
+  const common = join(root, "real/.git");
+  assert.equal(repoId(git("real", ...IDENTIFY)), common);
+  assert.equal(repoId(git("linked", ...IDENTIFY)), common);
+
+  const fake = join(root, "fake/.git");
+  mkdirSync(fake, { recursive: true });
+  writeFileSync(join(fake, "HEAD"), "ref: refs/heads/main\n");
+  writeFileSync(join(fake, "commondir"), common + "\n");
+  assert.equal(git("fake", ...IDENTIFY).split("\n")[0], common); // the control: git does borrow it
+  assert.equal(repoId(git("fake", ...IDENTIFY)), null);
+  assert.ok(!isTrusted([trustKey(null, common)], null, null));
+  rmSync(root, { recursive: true, force: true });
 });

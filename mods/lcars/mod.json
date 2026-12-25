@@ -1,1 +1,46 @@
-{ "place": "none", "title": "LCARS" }
+{
+  "place": "none",
+  "title": "LCARS",
+  "palette": [
+    {
+      "title": "LCARS: start an agent",
+      "command": "lcars.start",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: message agents",
+      "command": "lcars.message",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: wall of screens",
+      "command": "lcars.wall",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: issue board",
+      "command": "lcars.board",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: timeline and log",
+      "command": "lcars.timeline",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: show or hide Git",
+      "command": "lcars.git",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: answer the blocked agent",
+      "command": "lcars.reply",
+      "group": "LCARS"
+    },
+    {
+      "title": "LCARS: find anything",
+      "command": "lcars.find",
+      "group": "LCARS"
+    }
+  ]
+}

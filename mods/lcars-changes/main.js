@@ -1,9 +1,10 @@
 // A copy of the app's `changes` mod with per-file staging; Commit takes only what is staged.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, hc } from "herdr";
+import { hunkPatch, hunkBody } from "./hunk.js";
 import { stageState } from "./stage.js";
-import { IDENTIFY, isTrusted } from "./trust.js";
+import { IDENTIFY, isTrusted, repoId } from "./trust.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -94,6 +95,10 @@ function diffRows(lines) {
 export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
+    this.remark = "";
+    this.comments = InputState.new({ placeholder: "Comment for the agent" });
+    this.comments.on("change", () => { this.remark = this.comments.value(); });
+    this.comments.on("submit", (_e, cx) => this.comment(cx));
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
@@ -149,7 +154,7 @@ export default class Changes extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
-      this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null;
+      this.context = { key: next, on, dirtyAt: 0 }; this.line = null; this.hunk = null; this.root = null; this.files = []; this.open = null;
       this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false; this.untrusted = null;
       this.loading = false;
     }
@@ -182,11 +187,11 @@ export default class Changes extends View {
         // Nothing that compares files runs, and nothing is watched, until the repository is trusted.
         const id = await exec("git", IDENTIFY, { cwd, on });
         if (!this.current(context)) return;
-        const dir = id.stdout.trim();
-        if (id.code !== 0 || !isTrusted(shared("lcars.trusted"), on, dir)) {
+        const dir = id.code === 0 ? repoId(id.stdout) : null;
+        if (!isTrusted(shared("lcars.trusted"), on, dir)) {
           this.root = null; this.files = []; this.setLines([]); this.open = null;
           this.untrusted = dir;
-          this.error = "Untrusted repository: use TRUST THIS REPO above";
+          this.error = dir ? "Untrusted repository: use TRUST THIS REPO above" : "This git folder borrows another repository: not scanned";
           return;
         }
         this.untrusted = null;
@@ -226,7 +231,7 @@ export default class Changes extends View {
         }
         if (!this.current(context)) return;
         this.root = root; this.on = on; this.hasHead = hasHead; this.files = files; this.limited = entries.length > 1000; this.error = null;
-        if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); }
+        if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); this.line = null; this.hunk = null; }
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
         if (this.open) {
@@ -256,6 +261,7 @@ export default class Changes extends View {
     } else {
       const r = await exec("git", [...READ, "diff", ...(this.hasHead ? ["HEAD"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on });
       if (r.code !== 0) throw new Error(r.stderr);
+      if (this.current(context) && this.open === path) this.diff = r.stdout;
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
     }
@@ -269,7 +275,7 @@ export default class Changes extends View {
   }
 
   pick(path, cx) {
-    this.open = this.open === path ? null : path; this.setLines([]); this.note = null;
+    this.open = this.open === path ? null : path; this.setLines([]); this.note = null; this.line = null; this.hunk = null;
     this.closed = !this.open;
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {
@@ -299,6 +305,63 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  // Offered only while nothing of the file is staged, where the diff shown is the diff to the index.
+  select(index, cx) {
+    const row = this.rows[index], file = this.files.find((f) => f.path === this.open);
+    if (row?.kind === "@" && file?.staged === "none" && !file.fresh) {
+      // which hunk the header opens, counted from the top, and what it held when picked
+      const hunk = this.rows.slice(0, index).filter((r) => r.kind === "@").length;
+      this.hunk = { index: hunk, body: hunkBody(hunkPatch(this.diff ?? "", hunk)) };
+      this.line = null;
+    } else if (row?.number !== undefined) {
+      this.line = { path: this.open, number: row.number };
+      this.hunk = null;
+    }
+    cx.notify();
+  }
+
+  stageHunk(cx) {
+    const picked = this.hunk;
+    if (!picked?.body) return;
+    const file = this.files.find((f) => f.path === this.open);
+    if (file?.staged !== "none" || file.fresh || this.busy || this.context?.key !== key()) return;
+    const root = this.root, on = this.on, context = this.context;
+    this.busy = true; this.staging = true; this.note = null;
+    cx.spawn(async (cx) => {
+      try {
+        const diff = await exec("git", ["--literal-pathspecs", ...READ, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--", file.path], { cwd: root, on });
+        const patch = diff.code === 0 ? hunkPatch(diff.stdout, picked.index) : null;
+        if (hunkBody(patch) !== picked.body) throw new Error("The file changed since you picked that hunk.");
+        // The patch goes in as an argument, never as shell source.
+        const r = await exec("sh", ["-c", 'printf %s "$1" | git apply --cached -', "sh", patch], { cwd: root, on });
+        if (r.code !== 0) throw new Error(r.stderr.trim());
+      } catch (e) { if (this.current(context)) this.note = `Staging failed: ${e}`; }
+      finally {
+        this.busy = false; this.staging = false; this.hunk = null; context.dirtyAt = Date.now() + 1;
+        this.refresh(cx, true); cx.notify();
+      }
+    });
+    cx.notify();
+  }
+
+  // Sends a comment on a line to the agent in this checkout; never to one waiting for an answer.
+  comment(cx) {
+    const text = this.remark.trim(), line = this.line, root = this.root;
+    if (!text || !line) return;
+    // this checkout on this machine only: the same path exists on others
+    const agent = panes().find((p) => p.terminal && p.status && p.status !== "blocked" && (p.cwd === root || p.cwd?.startsWith(`${root}/`))
+      && (p.terminal.includes("/") ? p.terminal.split("/")[0] : null) === (this.on ?? null));
+    if (!agent) { this.note = "No agent in this checkout can take a comment."; cx.notify(); return; }
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["send", "--", agent.terminal, `Review comment on ${line.path} line ${line.number}: ${text}`]);
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
+        this.line = null; this.remark = ""; this.comments.set_value("");
+      } catch (e) { this.note = `Comment not sent: ${e}`; }
+      cx.notify();
+    });
+  }
+
   stagedCount() { return this.files.filter((f) => f.staged === "all" || f.staged === "part").length; }
 
   commit(cx) {
@@ -308,7 +371,7 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         for (const args of [["commit", "-m", message]]) {
-          const r = await exec("git", args, { cwd: root, on });
+          const r = await exec("git", args, { cwd: root, on, timeout: 600000 });
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
         if (this.current(context)) { this.message = ""; this.input.set_value(""); }
@@ -322,7 +385,12 @@ export default class Changes extends View {
 
   diffRow({ kind, number, text }, t, size) {
     const height = rowHeight(size);
-    if (kind === "@") return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
+    if (kind === "@") {
+      const file = this.files.find((f) => f.path === this.open);
+      return h_flex().w_full().px(12).h(height).flex_none().gap(10).bg(t.raised).text_color(t.dim)
+        .when(file?.staged === "none" && !file.fresh, (e) => e.child(div().flex_none().text_color(t.accent).child("Select")))
+        .child(div().flex_1().min_w(0).truncate().child(text));
+    }
     return h_flex().w_full().h(height).flex_none().gap(10).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
       .child(div().w(this.gutter(size)).flex_none().text_right().text_color(t.dim).child(number === undefined ? "" : String(number)))
       .child(div().flex_1().min_w(0).truncate().child(text));
@@ -367,9 +435,19 @@ export default class Changes extends View {
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
           .child(div().w_full().min_w(Math.max(300, this.longest * charWidth(size) + this.gutter(size) + 20)).h_full().child(v_virtual_list("changes-diff", this.rows.length, rowHeight(size), (i) => String(i),
-            (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t, size))).size_full())))
+            (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t, size))).size_full().on_item_click((key, cx) => this.select(+key, cx)))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))))
+      .when(Boolean(this.hunk), (e) => e.child(h_flex().flex_none().px(10).pt(8).gap(8).items_center()
+        .child(div().flex_1().text_size(11).text_color(t.muted).child(`Hunk ${this.hunk.index + 1}`))
+        .child(div().id("stage-hunk").h(28).px(12).flex().items_center().rounded(8).bg(t.solid).text_color(t.solid_foreground)
+          .text_size(12).cursor_pointer().child("Stage hunk").on_click((_e, cx) => this.stageHunk(cx)))))
+      .when(Boolean(this.line), (e) => e.child(h_flex().flex_none().px(10).pt(8).gap(8).items_center()
+        .child(div().flex_none().text_size(11).text_color(t.muted).child(`Line ${this.line.number}`))
+        .child(div().flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(t.accent)
+          .child(Input.new(this.comments).h_full().text_size(12).text_color(t.foreground)))
+        .child(div().id("send-comment").h(32).px(12).flex().items_center().rounded(8).bg(t.solid).text_color(t.solid_foreground)
+          .text_size(12).cursor_pointer().child("Send").on_click((_e, cx) => this.comment(cx)))))
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
       .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))

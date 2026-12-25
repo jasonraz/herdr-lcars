@@ -4,6 +4,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, panes, props, shared, setShared, closeOverlay, theme } from "herdr";
 import { branchList } from "./model.js";
+import { inCheckout } from "./logic.js";
 
 export class Branches {
   constructor(cx) {
@@ -22,14 +23,14 @@ export class Branches {
   }
 
   // git refuses on its own if the switch would overwrite uncommitted work.
-  pick(name, cx) {
+  pick(name, cx, verb = ["switch", "--no-guess"]) {
     if (this.busy) return;
     this.busy = name;
     this.note = null;
     const { cwd, on, overlay } = props();
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("git", ["switch", "--no-guess", name], { cwd, on });
+        const r = await exec("git", [...verb, name], { cwd, on, timeout: 120000 });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         setShared("lcars.switched", (shared("lcars.switched") ?? 0) + 1);
         closeOverlay(overlay);
@@ -44,8 +45,7 @@ export class Branches {
 
   render() {
     const t = theme(), { on } = props();
-    const busyAgents = this.root ? panes().filter((p) => (p.status === "working" || p.status === "blocked")
-      && (p.cwd === this.root || p.cwd?.startsWith(this.root + "/"))).length : 0;
+    const busyAgents = inCheckout(panes(), this.root, on).filter((p) => p.status === "working" || p.status === "blocked").length;
     return v_flex().size_full().p(8).gap(6).bg(t.popover).text_size(14).text_color(t.foreground)
       .child(div().flex_none().px(10).h(24).flex().items_center().bg("#ff9900").text_color("#000000").child(on ? `BRANCHES · ${on}` : "BRANCHES"))
       .when(busyAgents > 0, (el) => el.child(div().flex_none().text_color(t.blocked)
@@ -60,6 +60,9 @@ export class Branches {
               .on_click((_e, cx) => this.pick(b.name, cx)))
             .child(div().flex_1().min_w(0).truncate().child(b.name))
             .when(taken, (el) => el.child(div().flex_none().text_size(12).child("IN A WORKTREE")))
+            .when(!b.current, (el) => el.child(div().id(`merge-${b.name}`).flex_none().px(8).rounded(9).bg("#cc99cc")
+              .text_color("#000000").text_size(12).cursor_pointer().child("MERGE IN")
+              .on_click((_e, cx) => { cx.stop_propagation(); this.pick(b.name, cx, ["merge", "--no-edit"]); })))
             .when(this.busy === b.name, (el) => el.child(div().flex_none().child("SWITCHING…")));
         }))
         .when(!this.list && !this.note, (el) => el.child(div().px(10).text_color(t.muted).child("SCANNING…"))));

@@ -80,7 +80,7 @@
         {
           "id": "sync",
           "type": "block",
-          "size": { "px": 104 },
+          "size": { "px": 170 },
           "content": { "mod": "lcars", "props": { "role": "git" } }
         },
         {
