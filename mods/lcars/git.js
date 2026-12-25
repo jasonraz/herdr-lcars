@@ -29,7 +29,7 @@ export class GitStrip {
     cx.spawn(async (cx) => {
       let info = null;
       try {
-        const r = await exec("git", ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], { cwd: at.cwd, on: at.on });
+        const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "status", "--porcelain=v2", "--branch"], { cwd: at.cwd, on: at.on });
         if (r.code === 0) info = gitStatus(r.stdout);
       } catch { /* no git or unreachable machine: shown as no repository */ }
       if (this.reading === at.key) this.reading = null;
