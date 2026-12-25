@@ -1,8 +1,9 @@
 // A copy of the app's `changes` mod with per-file staging; Commit takes only what is staged.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared } from "herdr";
 import { stageState } from "./stage.js";
+import { IDENTIFY, isTrusted } from "./trust.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -149,7 +150,7 @@ export default class Changes extends View {
     if (visiting) {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null;
-      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false;
+      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false; this.untrusted = null;
       this.loading = false;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
@@ -178,6 +179,17 @@ export default class Changes extends View {
         if (!this.current(context)) return;
         if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        // Nothing that compares files runs, and nothing is watched, until the repository is trusted.
+        const id = await exec("git", IDENTIFY, { cwd, on });
+        if (!this.current(context)) return;
+        const dir = id.stdout.trim();
+        if (id.code !== 0 || !isTrusted(shared("lcars.trusted"), on, dir)) {
+          this.root = null; this.files = []; this.setLines([]); this.open = null;
+          this.untrusted = dir;
+          this.error = "Untrusted repository: use TRUST THIS REPO above";
+          return;
+        }
+        this.untrusted = null;
         this.watch(root, context, cx);
         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
         if (!scan || !this.current(context)) return;
@@ -318,6 +330,7 @@ export default class Changes extends View {
 
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
+    else if (this.untrusted && isTrusted(shared("lcars.trusted"), this.context.on, this.untrusted)) this.refresh(cx, true);
     else this.refreshIfDue(cx);
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const staged = this.stagedCount();

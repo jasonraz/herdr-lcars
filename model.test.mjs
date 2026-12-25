@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { IDENTIFY, PEEK, isTrusted, trustKey } from "./mods/lcars/trust.js";
 import { crew, counts, duration, gitStatus, branchList } from "./mods/lcars/model.js";
 import { stageState } from "./mods/lcars-changes/stage.js";
 
@@ -55,4 +60,34 @@ test("branchList", () => {
 test("stageState", () => {
   assert.deepEqual([" M", "??", "M ", "A ", "D ", "MM", "UU", "AA"].map(stageState),
     ["none", "none", "all", "all", "all", "part", "conflict", "conflict"]);
+});
+
+test("trust: both copies match, and only the listed repo passes", () => {
+  assert.equal(readFileSync("mods/lcars/trust.js", "utf8"), readFileSync("mods/lcars-changes/trust.js", "utf8"));
+  const list = [trustKey(null, "/r/.git")];
+  assert.ok(isTrusted(list, null, "/r/.git"));
+  assert.ok(!isTrusted(list, "vps", "/r/.git"));
+  assert.ok(!isTrusted(undefined, null, "/r/.git"));
+});
+
+test("trust: a hostile repo runs nothing when only identified and peeked", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lcars-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" }).toString();
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "a"), "one\n");
+  git("add", "a");
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "one");
+  git("branch", "base");
+  git("branch", "-q", "--set-upstream-to=base");
+  writeFileSync(join(dir, ".git/info/attributes"), "* filter=evil\n");
+  git("config", "filter.evil.clean", "touch ran-filter; cat");
+  git("config", "core.fsmonitor", "touch ran-monitor; false");
+  writeFileSync(join(dir, "a"), "two\n");
+  const ran = () => existsSync(join(dir, "ran-filter")) || existsSync(join(dir, "ran-monitor"));
+
+  for (const args of [IDENTIFY, ...Object.values(PEEK)]) git(...args);
+  assert.ok(!ran());
+  git("status"); // the control: this repo really is hostile
+  assert.ok(ran());
+  rmSync(dir, { recursive: true, force: true });
 });
