@@ -4,6 +4,7 @@
   "title": "LCARS",
   "theme": "graphite",
   "ui_font": "DIN Condensed",
+  "terminal_opacity": 0.15,
   "colors": {
     "background": "#000000",
     "canvas": "#000000",
@@ -61,13 +62,14 @@
         {
           "id": "main",
           "type": "block",
+          "background": { "image": "mods/lcars/art/side.png", "fit": "contain" },
           "padding": [0, 0],
           "content": {
             "tab": "active",
             "pane": {
               "gap": 6,
               "radius": 14,
-              "background": "background",
+              "background": "#00000000",
               "border": { "width": 2, "color": "border" },
               "focus": { "width": 2, "color": "accent" },
               "lone": true,

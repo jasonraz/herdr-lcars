@@ -1,6 +1,6 @@
 // Pieces every view uses: the palette, buttons, the dialog frame and where we are.
 
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, panes, focused, run, theme, openOverlay, closeOverlay, props, shared } from "herdr";
 
@@ -59,11 +59,20 @@ export const openReply = (a) => openOverlay({
 // Docked in the layout there is no dialog, so nothing to close.
 export const close = () => { if (props().role !== "top") closeOverlay(props().overlay); };
 
+// Faint line art behind a panel: give the panel `relative()` and add this first.
+export const art = (name) => div().absolute().top(0).left(0).right(0).bottom(0)
+  .child(image(`mods/lcars/art/${name}.png`).size_full());
+
+// Which drawing sits behind which view, by the first word of its title.
+const ART = { MAP: "chart", WALL: "side", BOARD: "orbit", TIMELINE: "orbit", FIND: "chart", SETTINGS: "core",
+  PULL: "core", COMMITS: "side", COMMIT: "side", WORKTREES: "planet", MESSAGE: "planet" };
+
 // Orange title bar with a close button around `body`.
 export function frame(title, body, tools = [], onClose = close) {
   const t = theme();
-  return v_flex().size_full().bg(INK).border(2).border_color(ORANGE).rounded(16).p(10).gap(8)
+  return v_flex().size_full().relative().bg(INK).border(2).border_color(ORANGE).rounded(16).p(10).gap(8)
     .text_size(14).text_color(t.foreground)
+    .child(art(ART[title.split(" ")[0]] ?? "side"))
     .child(h_flex().flex_none().h(30).gap(6).items_center()
       .child(div().flex_1().min_w(0).h_full().px(14).flex().items_center().rounded_tl(16).bg(ORANGE).text_color(INK)
         .text_size(18).child(title))

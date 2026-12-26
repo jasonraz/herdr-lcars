@@ -1,5 +1,5 @@
 // A copy of the app's `changes` mod with per-file staging; Commit takes only what is staged.
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, hc } from "herdr";
 import { hunkPatch, hunkBody, quoted } from "./hunk.js";
@@ -431,7 +431,9 @@ export default class Changes extends View {
     const staged = this.stagedCount();
     const enabled = Boolean(staged && this.message.trim() && this.root && !this.busy && !this.loading);
     const bare = props()?.bare === true;
-    return v_flex().id("changes").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+    return v_flex().id("changes").size_full().relative().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      // faint line art behind the list, shipped with the lcars mod
+      .child(div().absolute().top(0).left(0).right(0).bottom(0).child(image("mods/lcars/art/top.png").size_full()))
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .track_focus(this.handle)
       .on_key_down((e, cx) => {

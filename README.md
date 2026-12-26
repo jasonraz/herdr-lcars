@@ -16,6 +16,7 @@ npm test
 - **History and worktrees:** recent commits with authors' pictures; every worktree with its state, safe removal,
   and the files to copy and command to run in each new one.
 - **Keyboard:** `install.sh` adds ctrl-alt shortcuts to `keys.json`, only on unused combos (listed in Settings).
+- **Line art:** faint original schematics and star charts behind the terminals and views, drawn with OpenArt.
 - **Files:** the FILES button swaps the Git column for Herdr's file explorer.
 - **Sorting:** by urgency, project, name, time in state or context size, stacked in the order picked, or drag
   rows into your own order.

@@ -53,7 +53,7 @@ export class StarMap {
     const clashes = shared("lcars.sense")?.collisions ?? {};
     const chosen = rows[this.at]?.address;
     const cards = families(rows).map(([space, members]) =>
-      v_flex().flex_grow(1).min_w(150).p(8).gap(6).rounded(10).border(1).border_color(t.border).bg(t.raised)
+      v_flex().flex_grow(1).min_w(150).p(8).gap(6).rounded(10).border(1).border_color(t.border)
         .child(div().text_size(12).text_color(t.muted).child(String(space).toUpperCase()))
         .child(h_flex().flex_wrap().justify_center().items_start().gap(6).children(members.map(([lead, helpers]) =>
           v_flex().items_center().gap(4)

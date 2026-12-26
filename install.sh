@@ -4,7 +4,7 @@ set -eu
 repo=$(cd "$(dirname "$0")" && pwd)
 target=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 mkdir -p "$target/mods/lcars" "$target/mods/lcars-changes" "$target/layouts"
-cp "$repo"/mods/lcars/* "$target/mods/lcars/"
+cp -R "$repo"/mods/lcars/. "$target/mods/lcars/"
 cp "$repo"/mods/lcars-changes/* "$target/mods/lcars-changes/"
 cp "$repo/layouts/lcars.json" "$target/layouts/"
 herdr-app check "$target/mods/lcars"
