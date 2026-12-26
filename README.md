@@ -37,4 +37,8 @@ queue still ask their own permission questions.
 Git runs a repository's own filters and hooks, so a repository shows only its branch until you press
 **Trust this repo**. The board needs [`gh`](https://cli.github.com), logged in.
 
-`mods/lcars-changes` is a modified copy of the Herdr app's own `changes` mod.
+`mods/lcars-changes` is a modified copy of the Herdr app's own `changes` mod, used under the
+Apache License 2.0 ([copy](mods/lcars-changes/LICENSE)). It adds the repository trust check, per-file and
+per-hunk staging, diff comments and line art.
+
+A fan project. It is not affiliated with or endorsed by Herdr or the owners of Star Trek.

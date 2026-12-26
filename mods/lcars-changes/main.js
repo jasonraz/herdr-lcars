@@ -1,3 +1,4 @@
+// Modified from the Herdr app's `changes` mod (Apache-2.0, see LICENSE in this folder).
 // A copy of the app's `changes` mod with per-file staging; Commit takes only what is staged.
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
