@@ -1,0 +1,73 @@
+# Manual
+
+## Crew
+
+Every agent and sub-agent, those waiting for you first. A red alert opens the blocked agent's terminal over
+your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a large context.
+A card shows the focused agent; another says what happened while you were away.
+
+Sort by urgency, project, name, time in state or context size, stacked in the order picked, or drag rows into
+your own order.
+
+## Top panel
+
+The wall of screens, or a map with a card per project, docked above your terminal. MAP and WALL swap or fold
+it. On the map, click it, then use the arrows and Enter.
+
+## Views
+
+Find anything, start an agent (optionally in a new worktree), message several, timeline and log, and settings
+(four looks, demo crew, help). All are in the command palette under LCARS.
+
+## Board
+
+GitHub issues. Start one, or tick several and queue them. With autopilot on, each issue gets a worktree and an
+agent, then your check command, up to three fix rounds and a second-agent review whose findings you choose to
+send back. The queue runs only while the LCARS layout is open.
+
+The check command and autopilot run code from the repository on this computer, and agents started by the queue
+still ask their own permission questions. The board needs [`gh`](https://cli.github.com), logged in.
+
+## Git, changes and pull requests
+
+- **Git:** pull (fast-forward only), push (never forced), new, switch and merge branches with a conflict
+  forecast, stash list, side-by-side conflict picker, checks (on demand or when an agent finishes).
+- **Changes:** stage files or hunks, commit what is staged, click a diff line to comment to the agent.
+- **History and worktrees:** recent commits with authors' pictures; every worktree with its state, safe removal,
+  and the files to copy and command to run in each new one.
+- **Pull requests:** this branch's and your review inbox: read, comment, approve, merge, create.
+
+Git runs a repository's own filters and hooks, so a repository shows only its branch until you press
+**Trust this repo**.
+
+## Files and keyboard
+
+The FILES button swaps the Git column for Herdr's file explorer.
+
+`install.sh` adds these to Herdr's `keys.json`, only on unused combos, and saves the original as
+`keys.json.before-lcars`. All are `ctrl-alt` plus:
+
+| Key | Opens | Key | Opens |
+|---|---|---|---|
+| F | Find | T | Timeline |
+| S | Start | G | Git panel |
+| M | Message | E | Files |
+| W | Wall | C | Commits |
+| P | Map | O | Worktrees |
+| B | Board | K | Settings |
+| R | Answer the waiting agent | | |
+
+## Line art
+
+Original schematics and star charts behind the terminals and views, made with OpenArt. To show through the
+terminals, the layout sets `terminal_opacity` to 0.15 in `layouts/lcars.json`.
+
+## Removing it
+
+Switch to another layout (`ctrl-shift-l`), then delete `mods/lcars`, `mods/lcars-changes` and
+`layouts/lcars.json` from `~/.config/herdr-app`. If `keys.json.before-lcars` is there and you have not changed
+your shortcuts since, copy it back over `keys.json`.
+
+## Working on it
+
+`npm test` runs the tests. `./install.sh` copies the mods and layout into `~/.config/herdr-app` and checks them.

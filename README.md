@@ -1,44 +1,77 @@
 # herdr-lcars
 
-An LCARS layout for the [Herdr desktop app](https://herdr.dev): run a crew of coding agents from a starship console.
+**Run a crew of coding agents from a starship console.** An LCARS layout for the
+[Herdr desktop app](https://herdr.dev): see who's working, who's stuck and which sub-agents belong to whom,
+answer their questions, read their diffs, then commit, open the pull request and merge, all in one window.
+
+![The crew list and the map, with the built-in demo crew](docs/hero.png)
+
+## Try it
 
 ```sh
+git clone https://github.com/jasonraz/herdr-lcars
+cd herdr-lcars
 ./install.sh
-herdr-app do layout.switch --name lcars   # ctrl-shift-l cycles back
-npm test
+herdr-app do layout.switch --name lcars
 ```
 
-## What's aboard
+No agents running yet? Open **SETTINGS** and turn on **DEMO CREW** to fill the crew list and map with a
+made-up one.
 
-- **Crew:** every agent and sub-agent, those waiting for you first. A red alert opens the blocked agent's
-  terminal over your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a
-  large context. A card shows the focused agent; another says what happened while you were away.
-- **History and worktrees:** recent commits with authors' pictures; every worktree with its state, safe removal,
-  and the files to copy and command to run in each new one.
-- **Keyboard:** `install.sh` adds ctrl-alt shortcuts to `keys.json`, only on unused combos (listed in Settings).
-- **Line art:** faint original schematics and star charts behind the terminals and views, drawn with OpenArt.
-- **Files:** the FILES button swaps the Git column for Herdr's file explorer.
-- **Sorting:** by urgency, project, name, time in state or context size, stacked in the order picked, or drag
-  rows into your own order.
-- **Views:** find anything, start an agent (optionally in a new worktree), message several, wall of screens,
-  timeline and log, settings (four looks, demo crew, help). All are in the command palette under LCARS.
-- **Top panel:** the wall or a map with a card per project, docked above your terminal; MAP and WALL swap or fold it.
-- **Board:** GitHub issues. Start one, or tick several and queue them. With autopilot on, each issue gets a
-  worktree and an agent, then your check command, up to three fix rounds and a second-agent review whose
-  findings you choose to send back. The queue runs only while the LCARS layout is open.
-- **Git:** pull (fast-forward only), push (never forced), new, switch and merge branches with a conflict
-  forecast, stash list, side-by-side conflict picker, checks (on demand or when an agent finishes).
-- **Pull requests:** this branch's and your review inbox: read, comment, approve, merge, create.
-- **Changes:** stage files or hunks, commit what is staged, click a diff line to comment to the agent.
+You need the Herdr desktop app, `git`, `python3`, and [`gh`](https://cli.github.com), logged in, for issues and
+pull requests. `install.sh` also adds [keyboard shortcuts](docs/manual.md#files-and-keyboard).
 
-The check command and autopilot run code from the repository on this computer, and agents started by the
-queue still ask their own permission questions.
+## One window
 
-Git runs a repository's own filters and hooks, so a repository shows only its branch until you press
-**Trust this repo**. The board needs [`gh`](https://cli.github.com), logged in.
+| | |
+|---|---|
+| **Map** | A card per project, sub-agents under their parents, colored by state. |
+| **Wall** | The end of every agent's screen side by side, those waiting for you first. |
+| **Board** | GitHub issues from To do to Merged, with a queue and optional autopilot. |
+| **Timeline** | Who did what, and who waited for you. |
+
+## What you can do from the console
+
+**Run agents**
+- Start one in this checkout, or in a new worktree with a branch of its own.
+- Answer the one that waits: its live terminal opens over what you're doing.
+- Message one or several at once.
+- Sort the crew, or drag it into your own order.
+
+**Trust the work**
+- Click a line of a diff to comment on it, and send the comments to an agent.
+- Run your check command on an agent's work, by hand or each time one finishes.
+- Have a second agent review the first, and send back only the findings you tick.
+
+**Ship it**
+- Stage files or single hunks, commit, stash, switch, pull, push and merge.
+- Open a pull request, follow its checks, comment, approve and merge it.
+- See recent commits and clean up worktrees.
+
+**Make it yours**
+
+![Classic, Nemesis, Lower Decks and Red Alert](docs/looks.png)
+
+## What it won't do
+
+- Send a message into an agent that's waiting for an answer: text could approve something.
+- Hand an outside author's issue to an agent before you've read and approved it.
+- Push, open a pull request or merge without your press.
+- Force-push, or pull anything but a fast-forward.
+- Run a repository's git filters and hooks before you trust it.
+- Phone home. It has no server and no tracking; it talks to your Git remotes and GitHub.
+
+## Status
+
+Early. The panels render and the logic has tests, but several actions, including worktree setup, pull request
+approval and merge, and autopilot, have had little or no hands-on testing. Try them on something you can afford
+to redo.
+
+## More
+
+**[The manual](docs/manual.md)** covers every panel, the shortcuts, the limits and how to remove it.
 
 `mods/lcars-changes` is a modified copy of the Herdr app's own `changes` mod, used under the
-Apache License 2.0 ([copy](mods/lcars-changes/LICENSE)). It adds the repository trust check, per-file and
-per-hunk staging, diff comments and line art.
+[Apache License 2.0](mods/lcars-changes/LICENSE).
 
 A fan project. It is not affiliated with or endorsed by Herdr or the owners of Star Trek.
