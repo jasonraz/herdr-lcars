@@ -60,11 +60,11 @@ export const openReply = (a) => openOverlay({
 export const close = () => { if (props().role !== "top") closeOverlay(props().overlay); };
 
 // Faint line art behind a panel: give the panel `relative()` and add this first.
-export const art = (name) => div().absolute().top(0).left(0).right(0).bottom(0)
-  .child(image(`mods/lcars/art/${name}.png`).size_full());
+// The image itself is absolute so its height follows the panel, not its own aspect ratio.
+export const art = (name) => image(`mods/lcars/art/${name}.png`).absolute().top(0).left(0).w_full().h_full();
 
 // Which drawing sits behind which view, by the first word of its title.
-const ART = { MAP: "chart", WALL: "side", BOARD: "orbit", TIMELINE: "orbit", FIND: "chart", SETTINGS: "core",
+const ART = { MAP: "chartwide", WALL: "side", BOARD: "orbit", TIMELINE: "orbit", FIND: "chart", SETTINGS: "core",
   PULL: "core", COMMITS: "side", COMMIT: "side", WORKTREES: "planet", MESSAGE: "planet" };
 
 // Orange title bar with a close button around `body`.
