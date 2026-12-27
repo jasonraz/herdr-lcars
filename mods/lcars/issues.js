@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, panes, run, readTextFile, writeTextFile, shared, props, theme, checking } from "herdr";
 import { jobs, setJobs, patchJob, queue, sendTo, atLimit } from "./background.js";
-import { IDENTIFY, isTrusted, repoId } from "./trust.js";
+import { identify, isTrusted } from "./trust.js";
 import { COLUMNS, board, worktrees, toIssues, sealOf } from "./logic.js";
 import { ORANGE, GOLD, BLUE, LILAC, INK, frame, pill, close } from "./ui.js";
 
@@ -32,7 +32,7 @@ export class Issues {
     };
     cx.spawn(async (cx) => {
       try {
-        const dir = repoId(await call("git", IDENTIFY));
+        const dir = await identify((args) => exec("git", args, { cwd, on }));
         this.dir = dir;
         if (!isTrusted(shared("lcars.trusted"), on, dir)) throw new Error("Trust this repository first, in the Git panel.");
         const [issues, prs, trees] = await Promise.all([

@@ -1,7 +1,7 @@
 // Git and gh for the views. Anything that compares files asks for a trusted repository first.
 
 import { exec, shared } from "herdr";
-import { IDENTIFY, isTrusted, repoId } from "./trust.js";
+import { identify, isTrusted } from "./trust.js";
 import { safePaths, COPY } from "./extras.js";
 
 // Resolves with stdout; rejects with what the program said.
@@ -12,8 +12,7 @@ export async function call(cmd, args, cwd, on, timeout = 120000) {
 }
 
 export async function trusted(cwd, on) {
-  const id = await exec("git", IDENTIFY, { cwd, on });
-  const dir = id.code === 0 ? repoId(id.stdout) : null;
+  const dir = await identify((args) => exec("git", args, { cwd, on }));
   if (!isTrusted(shared("lcars.trusted"), on, dir)) throw new Error("Trust this repository first, in the Git panel.");
   const root = (await call("git", ["rev-parse", "--show-toplevel"], cwd, on)).trim();
   return { dir, root, name: dir.replace(/\/\.git$/, "").split("/").pop() };

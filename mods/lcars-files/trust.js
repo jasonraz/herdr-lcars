@@ -15,6 +15,31 @@ export function repoId(stdout) {
   return dir === common || linked ? common : null;
 }
 
+// `path` as git wrote it in a config, from the folder it is relative to.
+const from = (base, path) => {
+  const out = path.startsWith("/") ? [""] : base.split("/");
+  for (const part of path.split("/")) if (part === "..") out.pop(); else if (part && part !== ".") out.push(part);
+  return out.join("/");
+};
+
+// The repository `git` (args => exec result, run in one folder) may be trusted as, or null. A `.git`
+// file can name any repository, so that repository has to name the folder back: otherwise a folder
+// nobody trusted borrows the trust, and the check command runs its scripts.
+// shortcut: a repository made with --separate-git-dir names no folder and is refused; allow it if wanted.
+export async function identify(git) {
+  const id = await git(IDENTIFY);
+  const dir = id.code === 0 ? repoId(id.stdout) : null;
+  if (!dir) return null;
+  const top = await git(["rev-parse", "--show-toplevel"]);
+  if (top.code !== 0) return null;
+  const root = top.stdout.trim();
+  const list = await git([`--git-dir=${dir}`, "worktree", "list", "--porcelain"]);
+  if (list.code === 0 && list.stdout.split("\n").includes(`worktree ${root}`)) return dir;
+  // a submodule's folder is named only by its own core.worktree
+  const own = await git([`--git-dir=${dir}`, "config", "--get", "core.worktree"]);
+  return own.code === 0 && from(dir, own.stdout.trim()) === root ? dir : null;
+}
+
 // All an untrusted repository is asked: ref names only. Nothing that reads the working files,
 // or walks commits (a missing one in a partial clone is fetched with the repo's own ssh command).
 export const PEEK = {

@@ -5,7 +5,7 @@ import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gp
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, hc } from "herdr";
 import { hunkPatch, hunkBody, quoted } from "./hunk.js";
 import { stageState } from "./stage.js";
-import { IDENTIFY, isTrusted, repoId } from "./trust.js";
+import { identify, isTrusted } from "./trust.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -187,9 +187,8 @@ export default class Changes extends View {
         if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         // Nothing that compares files runs, and nothing is watched, until the repository is trusted.
-        const id = await exec("git", IDENTIFY, { cwd, on });
+        const dir = await identify((args) => exec("git", args, { cwd, on }));
         if (!this.current(context)) return;
-        const dir = id.code === 0 ? repoId(id.stdout) : null;
         if (!isTrusted(shared("lcars.trusted"), on, dir)) {
           this.root = null; this.files = []; this.setLines([]); this.open = null;
           this.untrusted = dir;

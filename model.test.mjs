@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./mods/lcars/trust.js";
+import { IDENTIFY, PEEK, identify, isTrusted, repoId, trustKey } from "./mods/lcars/trust.js";
 import { crew, counts, duration, gitStatus, branchList, sortCrew, moved, projectName } from "./mods/lcars/model.js";
 import { stageState } from "./mods/lcars-changes/stage.js";
 
@@ -145,4 +145,26 @@ test("a project is its repository, from a subfolder or a worktree too", () => {
   assert.equal(projectName("/w/park-fix-7", "/p/park/.git"), "park");
   assert.equal(projectName("/p/notes"), "notes");
   assert.equal(projectName("/w/x", "/srv/park.git"), "park.git");
+});
+
+test("trust is not lent to a folder the repository does not name", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "bind-")));
+  const sh = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { cwd, encoding: "utf8", stdio: "pipe" });
+  const at = (cwd) => identify(async (args) => {
+    try { return { code: 0, stdout: execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }) }; } catch { return { code: 1, stdout: "" }; }
+  });
+  for (const name of ["real", "lib", "evil", "evil2", "real/sub"]) mkdirSync(join(base, name), { recursive: true });
+  for (const name of ["real", "lib"]) { sh(join(base, name), "init", "-q"); sh(join(base, name), "commit", "-q", "--allow-empty", "-m", "x"); }
+  const real = join(base, "real"), git = join(real, ".git");
+  sh(real, "worktree", "add", "-q", join(base, "linked"));
+  sh(real, "submodule", "add", "-q", join(base, "lib"), "mod");
+  writeFileSync(join(base, "evil/.git"), `gitdir: ${git}\n`);
+  writeFileSync(join(base, "evil2/.git"), `gitdir: ${git}/worktrees/linked\n`);
+  assert.equal(await at(real), git);
+  assert.equal(await at(join(real, "sub")), git);
+  assert.equal(await at(join(base, "linked")), git);
+  assert.equal(await at(join(real, "mod")), join(git, "modules/mod"));
+  assert.equal(await at(join(base, "evil")), null);
+  assert.equal(await at(join(base, "evil2")), null);
+  rmSync(base, { recursive: true, force: true });
 });

@@ -6,7 +6,7 @@ import { panes, exec, hc, theme, window, shared, setShared, openOverlay } from "
 import { gitStatus } from "./model.js";
 import { inCheckout } from "./logic.js";
 import { location, openView, pill, LILAC, BLUE, ORANGE, GOLD } from "./ui.js";
-import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./trust.js";
+import { PEEK, identify, isTrusted, trustKey } from "./trust.js";
 
 export class GitStrip {
   constructor(cx) {
@@ -24,8 +24,7 @@ export class GitStrip {
       let info = null;
       try {
         const git = (args) => exec("git", args, { cwd: at.cwd, on: at.on });
-        const id = await git(IDENTIFY);
-        const dir = id.code === 0 ? repoId(id.stdout) : null;
+        const dir = await identify(git);
         if (dir) {
           if (isTrusted(shared("lcars.trusted"), at.on, dir)) {
             const r = await git(["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "status", "--porcelain=v2", "--branch"]);

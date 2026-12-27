@@ -5,7 +5,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, exec, run, shared, props, theme, checking } from "herdr";
 import { crew } from "./model.js";
 import { matches } from "./logic.js";
-import { IDENTIFY, isTrusted, repoId } from "./trust.js";
+import { identify, isTrusted } from "./trust.js";
 import { inOrder, ORANGE, frame, nameOf, jump, close, openView, location } from "./ui.js";
 
 export class Find {
@@ -23,9 +23,9 @@ export class Find {
     const { cwd, on } = props();
     cx.spawn(async (cx) => {
       try {
-        const id = await exec("git", IDENTIFY, { cwd, on });
-        if (id.code !== 0 || !isTrusted(shared("lcars.trusted"), on, repoId(id.stdout))) return;
-        this.dir = repoId(id.stdout);
+        const dir = await identify((args) => exec("git", args, { cwd, on }));
+        if (!isTrusted(shared("lcars.trusted"), on, dir)) return;
+        this.dir = dir;
         const r = await exec("git", ["for-each-ref", "refs/heads", "--format=%(refname:short)"], { cwd, on });
         this.branches = r.stdout.split("\n").filter(Boolean);
         this.root = (await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on })).stdout.trim();
