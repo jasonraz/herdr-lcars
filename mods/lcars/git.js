@@ -30,7 +30,7 @@ export class GitStrip {
             const r = await git(["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "status", "--porcelain=v2", "--branch"]);
             const merge = await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
             const top = await git(["rev-parse", "--show-toplevel"]);
-            if (r.code === 0) info = { ...gitStatus(r.stdout), dir, trusted: true, merging: merge.code === 0, root: top.stdout.replace(/\r?\n$/, "") };
+            if (r.code === 0) info = { ...gitStatus(r.stdout), dir, trusted: true, merging: merge.code === 0, root: top.stdout.replace(/\n$/, "") };
           } else {
             const [branch, upstream] = await Promise.all([git(PEEK.branch), git(PEEK.upstream)]);
             info = {

@@ -170,5 +170,8 @@ test("trust is not lent to a folder the repository does not name", async () => {
   mkdirSync(join(base, "real "));
   writeFileSync(join(base, "real /.git"), `gitdir: ${git}\n`);
   assert.equal(await at(join(base, "real ")), null);
+  mkdirSync(join(base, "real\r"));
+  writeFileSync(join(base, "real\r/.git"), `gitdir: ${git}\n`);
+  assert.equal(await at(join(base, "real\r")), null);
   rmSync(base, { recursive: true, force: true });
 });

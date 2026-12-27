@@ -28,7 +28,7 @@ export class Find {
         this.dir = dir;
         const r = await exec("git", ["for-each-ref", "refs/heads", "--format=%(refname:short)"], { cwd, on });
         this.branches = r.stdout.split("\n").filter(Boolean);
-        this.root = (await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on })).stdout.replace(/\r?\n$/, "");
+        this.root = (await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on })).stdout.replace(/\n$/, "");
         const ls = await exec("git", ["-c", "core.fsmonitor=false", "ls-files", "-z"], { cwd: this.root, on });
         this.files = ls.stdout.split("\0").filter(Boolean).slice(0, 5000);
         cx.notify();

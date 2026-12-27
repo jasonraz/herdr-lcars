@@ -41,7 +41,7 @@ export class Issues {
           call("git", ["worktree", "list", "--porcelain"]),
         ]);
         this.data = { issues: toIssues(JSON.parse(issues)), prs: JSON.parse(prs), trees: worktrees(trees) };
-        this.root = (await call("git", ["rev-parse", "--show-toplevel"])).replace(/\r?\n$/, "");
+        this.root = (await call("git", ["rev-parse", "--show-toplevel"])).replace(/\n$/, "");
         this.note = null;
       } catch (e) { this.note = String(e).slice(0, 300); }
       this.loading = false;

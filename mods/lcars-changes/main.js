@@ -185,7 +185,7 @@ export default class Changes extends View {
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (!this.current(context)) return;
         if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
-        const root = top.stdout.replace(/\r?\n$/, ""), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const root = top.stdout.replace(/\n$/, ""), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         // Nothing that compares files runs, and nothing is watched, until the repository is trusted.
         const dir = await identify((args) => exec("git", args, { cwd, on }));
         if (!this.current(context)) return;

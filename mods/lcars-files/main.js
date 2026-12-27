@@ -186,7 +186,7 @@ export default class Files extends View {
         let covered = dirtyAtListing;
         // `git status` can run filters named in the repo's own config, so marks wait for TRUST THIS REPO.
         // Identified from the folder git would run in, which `core.worktree` can point elsewhere.
-        const root = top?.code === 0 ? top.stdout.replace(/\r?\n$/, "") : null;
+        const root = top?.code === 0 ? top.stdout.replace(/\n$/, "") : null;
         const dir = root ? await identify((args) => exec("git", args, { cwd: root, on })).catch(() => null) : null;
         if (!this.current(context)) return;
         if (isTrusted(shared("lcars.trusted"), on, dir)) {

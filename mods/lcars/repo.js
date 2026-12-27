@@ -14,7 +14,7 @@ export async function call(cmd, args, cwd, on, timeout = 120000) {
 export async function trusted(cwd, on) {
   const dir = await identify((args) => exec("git", args, { cwd, on }));
   if (!isTrusted(shared("lcars.trusted"), on, dir)) throw new Error("Trust this repository first, in the Git panel.");
-  const root = (await call("git", ["rev-parse", "--show-toplevel"], cwd, on)).replace(/\r?\n$/, "");
+  const root = (await call("git", ["rev-parse", "--show-toplevel"], cwd, on)).replace(/\n$/, "");
   return { dir, root, name: dir.replace(/\/\.git$/, "").split("/").pop() };
 }
 
