@@ -63,7 +63,7 @@ test("stageState", () => {
 });
 
 test("trust: both copies match, and only the listed repo passes", () => {
-  assert.equal(readFileSync("mods/lcars/trust.js", "utf8"), readFileSync("mods/lcars-changes/trust.js", "utf8"));
+  for (const copy of ["lcars-changes", "lcars-files"]) assert.equal(readFileSync("mods/lcars/trust.js", "utf8"), readFileSync(`mods/${copy}/trust.js`, "utf8"));
   const list = [trustKey(null, "/r/.git")];
   assert.ok(isTrusted(list, null, "/r/.git"));
   assert.ok(!isTrusted(list, "vps", "/r/.git"));

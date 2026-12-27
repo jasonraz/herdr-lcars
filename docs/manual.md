@@ -46,7 +46,8 @@ Git runs a repository's own filters and hooks, so a repository shows only its br
 
 The FILES button swaps the Git column for a file explorer. Pressing a file opens it in a modal editor: SAVE or
 `cmd-s` writes it, and it refuses if the file changed on disk since you opened it. Closing with unsaved edits keeps them
-until you reopen the file (they are lost if Herdr restarts). Files over 400,000 characters are read only.
+until you reopen the file (they are lost if Herdr restarts). Files over 400,000 characters and files on another
+machine are read only. Git change marks show only in a repository you have trusted.
 
 `install.sh` adds these to Herdr's `keys.json`, only on unused combos, and saves the original as
 `keys.json.before-lcars`. All are `ctrl-alt` plus:

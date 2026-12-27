@@ -2,8 +2,9 @@
 // A lazy file browser for the focused pane's folder; a file opens in a modal that edits and saves it.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, openOverlay } from "herdr";
+import { spaces, panes, focused, exec, watchFolder, theme, settings, window, props, openOverlay, shared } from "herdr";
 import { FileEditor } from "./editor.js";
+import { IDENTIFY, isTrusted, repoId } from "./trust.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -183,8 +184,12 @@ export default class Files extends View {
         if (!this.current(context)) return;
         const marks = {};
         let covered = dirtyAtListing;
-        if (top?.code === 0) {
-          const root = top.stdout.trim();
+        // `git status` can run filters named in the repo's own config, so marks wait for TRUST THIS REPO.
+        // Identified from the folder git would run in, which `core.worktree` can point elsewhere.
+        const root = top?.code === 0 ? top.stdout.trim() : null;
+        const id = root ? await exec("git", IDENTIFY, { cwd: root, on }).catch(() => null) : null;
+        if (!this.current(context)) return;
+        if (id?.code === 0 && isTrusted(shared("lcars.trusted"), on, repoId(id.stdout))) {
           const scan = await repoStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;

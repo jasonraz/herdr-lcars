@@ -1,5 +1,5 @@
 // Which repositories may have git compare their files: that runs filters and hooks named in
-// the repo's own config. This file is copied in mods/lcars and mods/lcars-changes (a test
+// the repo's own config. This file is copied in mods/lcars, mods/lcars-changes and mods/lcars-files (a test
 // keeps them the same).
 
 // Where the config really lives. A hostile core.worktree can fake the top folder, not this.

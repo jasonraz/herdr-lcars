@@ -37,15 +37,17 @@ export class FileEditor {
 
   open(text) {
     const draft = drafts.get(this.key), t = theme();
-    // saving a shortened copy would cut the file off, so a long one is read only
-    this.locked = text.length > LIMIT;
+    // Read only: a shortened copy would cut the file off when saved, and the app can only write
+    // on this computer, so saving another machine's file would overwrite the local one at that path.
+    this.locked = Boolean(this.on) || text.length > LIMIT;
     this.original = draft?.original ?? text;
     this.dirty = Boolean(draft);
     if (draft) this.note = "Unsaved edits restored.";
+    else if (this.on) this.note = "On another machine: read only.";
     else if (this.locked) this.note = "Too long to edit here: read only, shortened.";
     const ext = this.path.includes(".") ? this.path.split(".").pop() : "txt";
     this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: this.locked, ...indent(text),
-      value: draft?.text ?? (this.locked ? text.slice(0, LIMIT) : text), font_family: settings().font_family,
+      value: draft?.text ?? text.slice(0, LIMIT), font_family: settings().font_family,
       syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
     this.code.on("change", (_e, cx) => {
       const now = sameEndings(this.code.value(), this.original), dirty = now !== this.original;
