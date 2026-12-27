@@ -24,7 +24,7 @@ export class Branches {
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         const r = await exec("git", ["for-each-ref", "refs/heads", "--sort=-committerdate", "--format=%(refname:short)%09%(HEAD)%09%(worktreepath)"], { cwd, on });
         if (r.code !== 0) throw new Error(r.stderr);
-        this.root = top.stdout.trim();
+        this.root = top.stdout.replace(/\r?\n$/, "");
         this.list = branchList(r.stdout);
         cx.notify();
         // merge-tree tries the merge in memory: the checkout is never touched.

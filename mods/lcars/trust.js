@@ -9,11 +9,14 @@ export const IDENTIFY = ["-c", "safe.bareRepository=explicit", "rev-parse", "--p
 // config (`commondir`) while bringing its own config.worktree, so only the repository itself or
 // its registered worktrees count; anything else is null and never trusted.
 export function repoId(stdout) {
-  const [common, dir] = stdout.trim().split("\n");
+  const [common, dir] = stdout.replace(/\r?\n$/, "").split(/\r?\n/);
   if (!common || !dir) return null;
   const linked = dir.startsWith(`${common}/worktrees/`) && !dir.slice(common.length + 11).includes("/");
   return dir === common || linked ? common : null;
 }
+
+// Only git's line ending comes off its output: a space at the end belongs to the folder's name, and
+// trimming it would check, or run in, a sibling folder.
 
 // `path` as git wrote it in a config, from the folder it is relative to.
 const from = (base, path) => {
@@ -32,12 +35,12 @@ export async function identify(git) {
   if (!dir) return null;
   const top = await git(["rev-parse", "--show-toplevel"]);
   if (top.code !== 0) return null;
-  const root = top.stdout.trim();
+  const root = top.stdout.replace(/\r?\n$/, "");
   const list = await git([`--git-dir=${dir}`, "worktree", "list", "--porcelain"]);
   if (list.code === 0 && list.stdout.split("\n").includes(`worktree ${root}`)) return dir;
   // a submodule's folder is named only by its own core.worktree
   const own = await git([`--git-dir=${dir}`, "config", "--get", "core.worktree"]);
-  return own.code === 0 && from(dir, own.stdout.trim()) === root ? dir : null;
+  return own.code === 0 && from(dir, own.stdout.replace(/\r?\n$/, "")) === root ? dir : null;
 }
 
 // All an untrusted repository is asked: ref names only. Nothing that reads the working files,

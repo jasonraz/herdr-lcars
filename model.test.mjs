@@ -166,5 +166,9 @@ test("trust is not lent to a folder the repository does not name", async () => {
   assert.equal(await at(join(real, "mod")), join(git, "modules/mod"));
   assert.equal(await at(join(base, "evil")), null);
   assert.equal(await at(join(base, "evil2")), null);
+  // a space belongs to the folder's name: trimming it would read as the trusted sibling
+  mkdirSync(join(base, "real "));
+  writeFileSync(join(base, "real /.git"), `gitdir: ${git}\n`);
+  assert.equal(await at(join(base, "real ")), null);
   rmSync(base, { recursive: true, force: true });
 });
