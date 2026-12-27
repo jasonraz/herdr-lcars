@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, props, run, theme, shared, setShared, setAgentOrder, nextCommand, checking } from "herdr";
+import { agents, terminals, panes, spaces, focused, props, run, theme, shared, setShared, setAgentOrder, nextCommand, checking } from "herdr";
 import { tick, watchFinish, sense } from "./background.js";
 import { StarMap } from "./map.js";
 import { Settings } from "./settings.js";
@@ -12,6 +12,7 @@ import { Worktrees } from "./worktrees.js";
 import { trusted } from "./repo.js";
 import { Top, showTop } from "./top.js";
 import { demoCrew } from "./demo.js";
+import { withSubagents, readSubagents, watchSubagents } from "./subagents.js";
 import { crew, counts, duration, sortCrew, moved } from "./model.js";
 import { ORANGE, GOLD, LILAC, BLUE, INK, applyLook, pill, jump, nameOf, location, openView, openReply } from "./ui.js";
 import { GitStrip } from "./git.js";
@@ -32,7 +33,7 @@ import { sharedCheckout } from "./logic.js";
 const VIEWS = { git: GitStrip, branches: Branches, replybar: ReplyBar, wall: Wall, message: Message, launch: Launch, board: Issues, timeline: History, find: Find, tools: Tools, stashes: Stashes, merge: Merge, prs: Pulls, map: StarMap, settings: Settings, top: Top, commits: Commits, trees: Worktrees };
 const LABEL = { blocked: "NEEDS YOU", done: "DONE", working: "WORKING", idle: "IDLE" };
 
-const SORTS = [["urgent", "URGENT"], ["project", "PROJECT"], ["name", "NAME"], ["time", "LONGEST"], ["context", "CONTEXT"], ["mine", "MY ORDER"]];
+const SORTS = [["urgent", "URGENT"], ["recent", "LAST USED"], ["project", "PROJECT"], ["name", "NAME"], ["time", "LONGEST"], ["context", "CONTEXT"], ["mine", "MY ORDER"]];
 const pulse = (el) => shared("lcars.still") ? el : el.loop("opacity", { from: 0.45, to: 1, period: 900 });
 const answer = (a) => (a.status === "blocked" && !a.helper ? openReply(a) : jump(a));
 
@@ -86,6 +87,14 @@ export default class Lcars extends View {
     // The bar is always on screen, so it keeps the history and answers the commands.
     cx.timer.every(5000, () => { recordNow(); watchFinish(); tick(); });
     cx.timer.every(20000, () => sense());
+    cx.spawn(async () => watchSubagents());
+    // a subagent whose stop never arrived only leaves when read again
+    cx.timer.every(30000, () => readSubagents());
+    // When you last had each terminal focused, for the LAST USED sort. Written only when focus moves.
+    cx.timer.every(1000, () => {
+      const now = focused()?.terminal;
+      if (now && now !== this.had) setShared("lcars.used", { ...shared("lcars.used"), [(this.had = now)]: Date.now() });
+    });
     cx.spawn(async (cx) => { for (;;) OPEN[await nextCommand()]?.(cx); });
   }
 
@@ -98,8 +107,8 @@ export default class Lcars extends View {
   side() {
     const t = theme(), demo = shared("lcars.demo");
     const keys = shared("lcars.sort") ?? ["urgent"];
-    const list = demo ? demoCrew() : sortCrew(crew(agents(), terminals()), keys,
-      { order: shared("lcars.order"), context: shared("lcars.sense")?.context, name: nameOf });
+    const list = demo ? demoCrew() : sortCrew(crew(agents(), withSubagents(terminals())), keys,
+      { order: shared("lcars.order"), context: shared("lcars.sense")?.context, lastUsed: shared("lcars.used"), name: nameOf });
     const leads = list.filter((a) => !a.depth).map((a) => a.address);
     let lead = null;
     if (!demo) setAgentOrder(list.filter((a) => !a.helper).map((a) => a.address));
@@ -110,6 +119,7 @@ export default class Lcars extends View {
     const away = seen && now - seen > 900000 ? events.filter((e) => e.status === "idle" || e.status === "blocked") : [];
     const selected = list.find((a) => a.focused);
     const clashing = sharedCheckout(list, panes());
+    const shells = this.shells(t, list);
     return v_flex().size_full().gap(4).text_size(14)
       .child(div().h(72).flex_none().rounded_tl(44).bg(ORANGE).text_color(INK)
         .flex().items_end().justify_end().px(10).pb(4).text_size(16).child(`CREW ${list.length}`))
@@ -129,20 +139,42 @@ export default class Lcars extends View {
       .when(Boolean(shared("lcars.notice")), (el) => el.child(div().id("notice").flex_none().p(8).bg(t.blocked).text_color(INK).text_size(12).cursor_pointer()
         .on_click(() => setShared("lcars.notice", null)).child(shared("lcars.notice"))))
       .when(away.length > 0 || !seen, (el) => el.child(v_flex().id("away").flex_none().p(8).gap(2).bg(GOLD).text_color(INK).text_size(12).cursor_pointer()
-        .on_click(() => setShared("lcars.looked", Date.now()))
+        .on_click(() => {
+          // show what the card counted before forgetting it
+          if (seen) openView("timeline", { since: seen }, { width: 0.75, height: 0.8 });
+          setShared("lcars.looked", Date.now());
+        })
         .child(div().text_size(14).child(seen ? "WHILE YOU WERE AWAY" : "WELCOME ABOARD"))
         .child(div().child(seen ? `${away.filter((e) => e.status === "idle").length} FINISHED · ${away.filter((e) => e.status === "blocked").length} ASKED FOR YOU` : "PRESS TO START COUNTING"))))
       .child(div().flex_1().min_h(24).bg(LILAC))
+      // pinned under the crew, so a long list can't bury them
+      .when(shells.length > 0, (el) => el.child(v_flex().id("shells").flex_none().max_h(180).gap(4).overflow_y_scrollbar().children(shells)))
       .when(Boolean(selected), (el) => el.child(this.selected(t, selected, now)))
       .child(div().id("new-tab").h(56).flex_none().rounded_bl(32).bg(BLUE).text_color(INK)
         .flex().items_end().justify_end().px(10).pb(6).cursor_pointer().hover((s) => s.opacity(0.8))
         .on_click(() => run("tab.new", {})).child("NEW TAB"));
   }
 
-  // Criteria stack in the order picked. "Urgent" and "My order" are whole orders, so they stand alone.
+  // Terminals with no agent have no crew row; without this a plain tab can't be found again.
+  shells(t, crewList) {
+    const manned = new Set(crewList.map((a) => a.address));
+    const loose = panes().filter((p) => p.terminal && !p.status && !manned.has(p.terminal));
+    if (!loose.length) return [];
+    const home = (p) => spaces().find((s) => s.tabs.some((tab) => tab.id === p.tab))?.name ?? "";
+    return [
+      div().flex_none().px(10).pt(6).text_size(12).text_color(LILAC).child(`SHELLS ${loose.length}`),
+      ...loose.map((p) => v_flex().id(`shell-${p.terminal}`).flex_none().px(10).py(4).bg(p.focused ? t.selected : t.raised).when(p.focused, (el) => el.border_l(10).border_color(t.foreground)).text_color(t.foreground)
+        .cursor_pointer().hover((s) => s.opacity(0.8))
+        .on_click(() => run("pane.focus", { terminal: p.terminal }))
+        .child(div().truncate().text_size(14).child((p.name || p.cwd?.split("/").pop() || p.terminal).toUpperCase()))
+        .child(div().truncate().text_size(11).text_color(t.muted).child(`${home(p)} · ${p.program?.name ?? "shell"}`.toUpperCase()))),
+    ];
+  }
+
+  // Criteria stack in the order picked. "Urgent", "Last used" and "My order" are whole orders, so they stand alone.
   sortBy(id, keys) {
-    const alone = id === "urgent" || id === "mine";
-    let next = alone ? [id] : keys.filter((k) => k !== "urgent" && k !== "mine");
+    const alone = id === "urgent" || id === "mine" || id === "recent";
+    let next = alone ? [id] : keys.filter((k) => k !== "urgent" && k !== "mine" && k !== "recent");
     if (!alone) next = next.includes(id) ? next.filter((k) => k !== id) : [...next, id];
     setShared("lcars.sort", next.length ? next : ["urgent"]);
   }
@@ -209,7 +241,7 @@ export default class Lcars extends View {
 
   bar() {
     const t = theme();
-    const list = shared("lcars.demo") ? demoCrew() : crew(agents(), terminals());
+    const list = shared("lcars.demo") ? demoCrew() : crew(agents(), withSubagents(terminals()));
     const n = counts(list);
     const first = list.find((a) => a.status === "blocked");
     const alert = first && pill("alert", t.blocked, `RED ALERT · ${n.blocked} NEED${n.blocked === 1 ? "S" : ""} YOU`, () => { if (!shared("lcars.demo")) answer(first); });

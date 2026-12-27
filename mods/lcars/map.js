@@ -1,14 +1,36 @@
 // The map: a card for each project, its agents side by side and their helpers beneath them.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, shared, props, theme, checking } from "herdr";
 import { missingTools } from "./tools-check.js";
 import { crew } from "./model.js";
 import { families } from "./sense.js";
+import { withSubagents } from "./subagents.js";
 import { demoCrew } from "./demo.js";
 import { hideTop } from "./top.js";
 import { frame, nameOf, jump, openReply, close } from "./ui.js";
+
+// The circle and what moves around it: an arc spins while working, a halo beats when it needs you,
+// a ring breathes when it's done. Idle sits still, and so does everything with motion off.
+function lamp(status, color, size, dot) {
+  const box = size + Math.round(size / 2), still = shared("lcars.still");
+  const around = () => div().absolute().top(0).left(0).size(box).rounded(box);
+  let halo = null;
+  if (status === "working") {
+    halo = svg("mods/lcars/arc.svg").absolute().top(0).left(0).size(box).text_color(color);
+    if (!still) halo = halo.spin(1400);
+  } else if (status === "blocked") {
+    halo = around().bg(color).opacity(0.35);
+    if (!still) halo = halo.loop("opacity", { from: 0.05, to: 0.6, period: 700 });
+  } else if (status === "done") {
+    halo = around().border(2).border_color(color).opacity(0.5);
+    if (!still) halo = halo.loop("opacity", { from: 0.1, to: 0.8, period: 2800 });
+  }
+  return div().relative().size(box).flex_none().flex().items_center().justify_center()
+    .when(Boolean(halo), (el) => el.child(halo))
+    .child(dot);
+}
 
 export class StarMap {
   constructor(cx) {
@@ -37,19 +59,18 @@ export class StarMap {
 
   body(t, a, size, demo, clashes, chosen) {
     const color = t[a.status] ?? t.idle, files = clashes[a.address];
-    const el = v_flex().id(`body-${a.address}`).w(size > 20 ? 130 : 110).flex_none().items_center().cursor_pointer()
+    return v_flex().id(`body-${a.address}`).w(size > 20 ? 130 : 110).flex_none().items_center().cursor_pointer()
       .hover((s) => s.opacity(0.8))
       .on_click(() => this.open(a, demo))
-      .child(div().size(size).flex_none().rounded(size).bg(color)
-        .border(a.focused || files || chosen ? 3 : 0).border_color(chosen ? t.accent : files ? t.blocked : t.foreground))
+      .child(lamp(a.status, color, size, div().size(size).flex_none().rounded(size).bg(color)
+        .border(a.focused || files || chosen ? 3 : 0).border_color(chosen ? t.accent : files ? t.blocked : t.foreground)))
       .child(div().w_full().truncate().text_center().text_size(size > 20 ? 13 : 11).child(nameOf(a).toUpperCase()))
       .when(Boolean(files), (el) => el.child(div().text_size(10).text_color(t.blocked).child("⚠ SAME FILE")));
-    return a.status === "blocked" && !shared("lcars.still") ? el.loop("opacity", { from: 0.4, to: 1, period: 900 }) : el;
   }
 
   render() {
     const t = theme(), demo = shared("lcars.demo");
-    const rows = demo ? demoCrew() : crew(agents(), terminals());
+    const rows = demo ? demoCrew() : crew(agents(), withSubagents(terminals()));
     const clashes = shared("lcars.sense")?.collisions ?? {};
     const chosen = rows[this.at]?.address;
     const cards = families(rows).map(([space, members]) =>

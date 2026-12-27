@@ -6,7 +6,7 @@ Every agent and sub-agent, those waiting for you first. A red alert opens the bl
 your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a large context.
 A card shows the focused agent; another says what happened while you were away.
 
-Sort by urgency, project, name, time in state or context size, stacked in the order picked, or drag rows into
+Sort by urgency, last used, project, name, time in state or context size, stacked in the order picked, or drag rows into
 your own order.
 
 ## Top panel
@@ -61,6 +61,16 @@ The FILES button swaps the Git column for Herdr's file explorer.
 
 Original schematics and star charts behind the terminals and views, made with OpenArt. To show through the
 terminals, the layout sets `terminal_opacity` to 0.15 in `layouts/lcars.json`.
+
+## Subagents
+
+Claude Code's built-in subagents have no terminal, so `install.sh` adds a hook (`SubagentStart`, `SubagentStop`,
+`SessionEnd`) to `~/.claude/settings.json`, keeping a copy as `settings.json.before-subagents`. Running ones show under
+their agent in the crew list and on the map; pressing one goes to that agent. Only sessions that loaded the hook and run
+inside Herdr on this computer are seen.
+
+To remove it, delete the three entries that run `hooks/subagents.py` from `~/.claude/settings.json`. Both herdr-kitt and
+herdr-lcars use the same one.
 
 ## Removing it
 

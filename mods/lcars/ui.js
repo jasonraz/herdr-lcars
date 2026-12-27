@@ -26,8 +26,9 @@ export const pill = (id, color, text, onClick) =>
     .flex().items_center().justify_center().cursor_pointer().hover((s) => s.opacity(0.8))
     .on_click(onClick).child(text);
 
-// A helper has no pane: peek at it over the tab.
-export const jump = (a) => run(a.helper ? "terminal.peek" : "pane.focus", { terminal: a.address });
+// A helper has no pane: peek at it over the tab. A subagent has no terminal at all: go to its parent.
+export const jump = (a) => (a.subagent ? run("pane.focus", { terminal: a.parent })
+  : run(a.helper ? "terminal.peek" : "pane.focus", { terminal: a.address }));
 
 export const nameOf = (a) =>
   a.pane_name || (a.title || "").replace(/^[^\p{L}\p{N}~/[(]+/u, "") || a.name || a.template || a.program?.name || a.address;

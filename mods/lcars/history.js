@@ -2,7 +2,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, shared, setShared, theme, exec } from "herdr";
+import { agents, terminals, panes, props, shared, setShared, theme, exec } from "herdr";
 import { trusted } from "./repo.js";
 import { crew } from "./model.js";
 import { record, segments, summary } from "./logic.js";
@@ -41,7 +41,10 @@ async function commits(from) {
 
 export class History {
   constructor(cx) {
-    this.range = 0;
+    // opened from the "while you were away" card: only what it counted
+    this.since = props()?.since;
+    const fits = RANGES.findIndex(([, ms]) => Date.now() - this.since <= ms);
+    this.range = !this.since ? 0 : fits < 0 ? RANGES.length - 1 : fits;
     cx.timer.every(10000, (cx) => cx.notify());
   }
 
@@ -62,19 +65,22 @@ export class History {
         cx.notify();
       });
     }));
-    return frame("TIMELINE", v_flex().flex_1().min_h(0).gap(8)
+    return frame(this.since ? "TIMELINE · WHILE YOU WERE AWAY" : "TIMELINE", v_flex().flex_1().min_h(0).gap(8)
       .child(v_flex().id("lanes").flex_1().min_h(0).gap(3).overflow_y_scrollbar().children(list.map((a) =>
         h_flex().id(`lane-${a.address}`).h(20).flex_none().gap(8).items_center().cursor_pointer()
           .on_click(() => { close(); jump(a); })
           .child(div().w(220).flex_none().truncate().child(nameOf(a)))
           .child(div().relative().flex_1().h(14).bg(t.raised).children(segments(events, a.address, from, now).map((s) =>
             div().absolute().top(0).h(14).left(`${s.left * 100}%`).w(`${s.width * 100}%`).bg(t[s.status] ?? t.idle)))))))
-      .child(div().flex_none().h(22).px(10).flex().items_center().bg(GOLD).text_color(INK).child("LOG"))
-      .child(v_flex().id("log").h(160).flex_none().overflow_y_scrollbar().children(
-        events.filter((e) => e.status !== "gone").sort((a, b) => b.at - a.at).slice(0, 60).map((e) =>
-          h_flex().flex_none().gap(10).text_size(12)
+      .child(div().flex_none().h(22).px(10).flex().items_center().bg(GOLD).text_color(INK).child(this.since ? "FINISHED OR ASKED FOR YOU · PRESS ONE TO GO THERE" : "LOG"))
+      .child(v_flex().id("log").h(this.since ? 300 : 160).flex_none().overflow_y_scrollbar().children(
+        events.filter((e) => (this.since ? e.at > this.since && (e.status === "idle" || e.status === "blocked") : e.status !== "gone"))
+          .sort((a, b) => b.at - a.at).slice(0, 60).map((e, i) =>
+          h_flex().id(`event-${i}`).flex_none().gap(10).text_size(12).cursor_pointer().hover((s) => s.opacity(0.8))
+            // a terminal that has ended since has nowhere to go
+            .on_click(() => { const a = list.find((x) => x.address === e.address); if (a) { close(); jump(a); } })
             .child(div().w(80).flex_none().text_color(t.dim).child(clock(e.at)))
-            .child(div().w(90).flex_none().text_color(t[e.status] ?? t.idle).child(e.status === "blocked" ? "NEEDS YOU" : e.status.toUpperCase()))
+            .child(div().w(90).flex_none().text_color(t[e.status] ?? t.idle).child(e.status === "blocked" ? "NEEDS YOU" : this.since ? "FINISHED" : e.status.toUpperCase()))
             .child(div().truncate().child(e.name))))), ranges);
   }
 }

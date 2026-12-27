@@ -22,7 +22,7 @@ export function crew(agents, terminals = []) {
 
   // A helper without a pane reports to its parent: an error needs you, "done" is not news.
   const helper = (t) => listed.get(t.address) ?? {
-    ...t, helper: true, since: null,
+    ...t, helper: true, since: t.since ?? null,
     status: t.status === "error" ? "blocked" : t.status === "done" ? "idle" : t.status,
   };
 
@@ -84,7 +84,7 @@ export function gitStatus(text) {
 
 // `keys` in priority order; "mine" is the order you dragged. Helpers travel with their lead,
 // and ties keep the order `crew` gave (most urgent first).
-export function sortCrew(rows, keys, { order = [], context = {}, name = (a) => a.address } = {}) {
+export function sortCrew(rows, keys, { order = [], context = {}, lastUsed = {}, name = (a) => a.address } = {}) {
   const families = [];
   for (const r of rows) if (r.depth && families.length) families.at(-1).push(r); else families.push([r]);
   const place = (a) => { const i = order.indexOf(a.address); return i < 0 ? order.length : i; };
@@ -94,6 +94,7 @@ export function sortCrew(rows, keys, { order = [], context = {}, name = (a) => a
     time: (a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || 0,
     context: (a, b) => (context[b.address] ?? 0) - (context[a.address] ?? 0),
     mine: (a, b) => place(a) - place(b),
+    recent: (a, b) => (lastUsed[b.address] ?? 0) - (lastUsed[a.address] ?? 0),
   };
   const used = keys.map((k) => by[k]).filter(Boolean);
   return families.sort(([a], [b]) => { for (const f of used) { const n = f(a, b); if (n) return n; } return 0; }).flat();

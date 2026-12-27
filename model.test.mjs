@@ -135,6 +135,7 @@ test("sorting keeps helpers with their lead, and dragging moves a family", () =>
   assert.equal(ids(["project", "time"]), "bcak");
   assert.equal(ids(["context"], { context: { c: 9 } }), "cakb");
   assert.equal(ids(["mine"], { order: ["b", "a"] }), "bakc");
+  assert.equal(ids(["recent"], { lastUsed: { c: 2, b: 1 } }), "cbak");
   assert.deepEqual(moved(["a", "b", "c"], "a", "c"), ["b", "c", "a"]);
   assert.deepEqual(moved(["a", "b", "c"], "c", "a"), ["c", "a", "b"]);
 });
