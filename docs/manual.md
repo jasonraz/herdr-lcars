@@ -4,15 +4,17 @@
 
 Every agent and sub-agent, those waiting for you first. A red alert opens the blocked agent's terminal over
 your work. Rows flag a shared folder, the same file edited in two worktrees, failed checks and a large context.
-A card shows the focused agent; another says what happened while you were away.
+A card shows the focused agent; another says what happened while you were away, and pressing it opens the timeline
+with just those events. Terminals with no agent are listed under SHELLS, above NEW TAB.
 
-Sort by urgency, last used, project, name, time in state or context size, stacked in the order picked, or drag rows into
+Sort by urgency, last used, project, name, time in state or context size, stacked in the order picked (urgency and last used stand alone), or drag rows into
 your own order. The map, wall, message, find and timeline lists follow the same order.
 
 ## Top panel
 
 The wall of screens, or a map with a card per project, docked above your terminal. MAP and WALL swap or fold
-it. On the map, click it, then use the arrows and Enter.
+it. On the map, click it, then use the arrows and Enter. A circle spins while its agent works, pulses when it needs
+you and breathes when it is done; Motion off in settings stills them.
 
 ## Views
 
@@ -89,7 +91,8 @@ herdr-lcars share it.
 ## Removing it
 
 Switch to another layout (`ctrl-shift-l`), then delete `mods/lcars`, `mods/lcars-changes`, `mods/lcars-files` and
-`layouts/lcars.json` from `~/.config/herdr-app`. If `keys.json.before-lcars` is there and you have not changed
+`layouts/lcars.json` from `~/.config/herdr-app`. The subagent hook is removed separately (see
+[Subagents](#subagents)). If `keys.json.before-lcars` is there and you have not changed
 your shortcuts since, copy it back over `keys.json`.
 
 ## Working on it
