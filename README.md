@@ -71,7 +71,9 @@ to redo.
 
 **[The manual](docs/manual.md)** covers every panel, the shortcuts, the limits and how to remove it.
 
-`mods/lcars-changes` is a modified copy of the Herdr app's own `changes` mod, used under the
+## License
+
+[MIT](LICENSE), except `mods/lcars-changes`, which is a modified copy of the Herdr app's own `changes` mod, used under the
 [Apache License 2.0](mods/lcars-changes/LICENSE).
 
 A fan project. It is not affiliated with or endorsed by Herdr or the owners of Star Trek.
