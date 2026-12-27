@@ -52,6 +52,16 @@ pull requests. `install.sh` also adds [keyboard shortcuts](docs/manual.md#files-
 
 ![Classic, Nemesis, Lower Decks and Red Alert](docs/looks.png)
 
+## Showing sub-agents
+
+Both kinds appear indented under their agent in the crew list and beneath it on the map.
+
+- **Claude Code's own subagents** (the Agent tool): nothing to do after `./install.sh`, which adds a hook to
+  `~/.claude/settings.json`. Press one to go to the agent that launched it.
+- **Agents with a terminal of their own:** ask an agent to start a helper with `hc run`. Press one to peek at its screen.
+
+Only agents running inside Herdr on this computer are seen. [More in the manual](docs/manual.md#subagents).
+
 ## What it won't do
 
 - Send a message into an agent that's waiting for an answer: text could approve something.

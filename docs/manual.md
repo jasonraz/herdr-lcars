@@ -64,13 +64,25 @@ terminals, the layout sets `terminal_opacity` to 0.15 in `layouts/lcars.json`.
 
 ## Subagents
 
-Claude Code's built-in subagents have no terminal, so `install.sh` adds a hook (`SubagentStart`, `SubagentStop`,
-`SessionEnd`) to `~/.claude/settings.json`, keeping a copy as `settings.json.before-subagents`. Running ones show under
-their agent in the crew list and on the map; pressing one goes to that agent. Only sessions that loaded the hook and run
-inside Herdr on this computer are seen.
+Sub-agents show indented under their agent in the crew list and as small circles beneath it on the map. There are two
+kinds.
 
-To remove it, delete the three entries that run `hooks/subagents.py` from `~/.claude/settings.json`. Both herdr-kitt and
-herdr-lcars use the same one.
+**Claude Code's own subagents** have no terminal, so `install.sh` adds a hook (`SubagentStart`, `SubagentStop`,
+`SessionEnd`) to `~/.claude/settings.json`, keeping a copy of the old file as `settings.json.before-subagents`. Each
+running one shows its task, type and run time; pressing it goes to its agent. It leaves the list when it finishes.
+
+**Terminals an agent starts** with `hc run` show without any setup; pressing one peeks at its screen.
+
+If none appear:
+
+- Subagents already running when you ran `install.sh` are not listed. New ones are, usually without restarting the session.
+- The agent has to run inside Herdr, on this computer.
+- Claude Code holds back hooks in a folder you have not trusted.
+- A subagent that never reports stopping is dropped after 30 minutes of silence, so one long quiet command can drop it early.
+- **DEMO CREW** in Settings shows made-up sub-agents, to see how they look.
+
+To remove the hook, delete the three entries that run `hooks/subagents.py` from `~/.claude/settings.json`. herdr-kitt and
+herdr-lcars share it.
 
 ## Removing it
 
