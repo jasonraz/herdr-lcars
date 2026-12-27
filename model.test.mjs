@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, existsSync, readFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IDENTIFY, PEEK, isTrusted, repoId, trustKey } from "./mods/lcars/trust.js";
-import { crew, counts, duration, gitStatus, branchList, sortCrew, moved } from "./mods/lcars/model.js";
+import { crew, counts, duration, gitStatus, branchList, sortCrew, moved, projectName } from "./mods/lcars/model.js";
 import { stageState } from "./mods/lcars-changes/stage.js";
 
 test("crew: urgent first, then longest waiting, unknown time last", () => {
@@ -138,4 +138,11 @@ test("sorting keeps helpers with their lead, and dragging moves a family", () =>
   assert.equal(ids(["recent"], { lastUsed: { c: 2, b: 1 } }), "cbak");
   assert.deepEqual(moved(["a", "b", "c"], "a", "c"), ["b", "c", "a"]);
   assert.deepEqual(moved(["a", "b", "c"], "c", "a"), ["c", "a", "b"]);
+});
+
+test("a project is its repository, from a subfolder or a worktree too", () => {
+  assert.equal(projectName("/p/park/apps/api", "/p/park/.git"), "park");
+  assert.equal(projectName("/w/park-fix-7", "/p/park/.git"), "park");
+  assert.equal(projectName("/p/notes"), "notes");
+  assert.equal(projectName("/w/x", "/srv/park.git"), "park.git");
 });

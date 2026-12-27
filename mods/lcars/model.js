@@ -107,3 +107,9 @@ export function moved(list, from, to) {
   out.splice(at, 0, from);
   return out;
 }
+
+// The repository's folder name, from git's common directory; else the folder's own.
+export function projectName(cwd, common) {
+  const last = (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  return common ? last(common.replace(/[\\/]\.git[\\/]?$/, "")) : last(cwd);
+}

@@ -13,7 +13,7 @@ your own order. The map, wall, message, find and timeline lists follow the same 
 ## Top panel
 
 The wall of screens, or a map with a card per project, docked above your terminal. MAP and WALL swap or fold
-it. On the map, click it, then use the arrows and Enter. A circle spins while its agent works, pulses when it needs
+it. A project is the repository an agent's folder is in, whichever space its tab is in. On the map, click it, then use the arrows and Enter. A circle spins while its agent works, pulses when it needs
 you and breathes when it is done; Motion off in settings stills them.
 
 ## Views

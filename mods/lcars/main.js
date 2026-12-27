@@ -13,6 +13,7 @@ import { trusted } from "./repo.js";
 import { Top, showTop } from "./top.js";
 import { demoCrew } from "./demo.js";
 import { withSubagents, readSubagents, watchSubagents } from "./subagents.js";
+import { learnProjects } from "./projects.js";
 import { crew, counts, duration, moved } from "./model.js";
 import { ORANGE, GOLD, LILAC, BLUE, INK, applyLook, pill, jump, nameOf, inOrder, location, openView, openReply } from "./ui.js";
 import { GitStrip } from "./git.js";
@@ -92,6 +93,7 @@ export default class Lcars extends View {
     cx.timer.every(30000, () => readSubagents());
     // When you last had each terminal focused, for the LAST USED sort. Written only when focus moves.
     cx.timer.every(1000, () => {
+      learnProjects();
       const now = focused()?.terminal;
       if (now && now !== this.had) setShared("lcars.used", { ...shared("lcars.used"), [(this.had = now)]: Date.now() });
     });
