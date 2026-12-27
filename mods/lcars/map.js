@@ -9,7 +9,7 @@ import { families } from "./sense.js";
 import { withSubagents } from "./subagents.js";
 import { demoCrew } from "./demo.js";
 import { hideTop } from "./top.js";
-import { frame, nameOf, jump, openReply, close } from "./ui.js";
+import { frame, nameOf, inOrder, jump, openReply, close } from "./ui.js";
 
 // The circle and what moves around it: an arc spins while working, a halo beats when it needs you,
 // a ring breathes when it's done. Idle sits still, and so does everything with motion off.
@@ -70,10 +70,11 @@ export class StarMap {
 
   render() {
     const t = theme(), demo = shared("lcars.demo");
-    const rows = demo ? demoCrew() : crew(agents(), withSubagents(terminals()));
+    const spaces = families(inOrder(demo ? demoCrew() : crew(agents(), withSubagents(terminals()))));
+    const rows = spaces.flatMap(([, members]) => members.flatMap(([lead, helpers]) => [lead, ...helpers]));
     const clashes = shared("lcars.sense")?.collisions ?? {};
     const chosen = rows[this.at]?.address;
-    const cards = families(rows).map(([space, members]) =>
+    const cards = spaces.map(([space, members]) =>
       v_flex().flex_grow(1).min_w(150).p(8).gap(6).rounded(10).border(1).border_color(t.border)
         .child(div().text_size(12).text_color(t.muted).child(String(space).toUpperCase()))
         .child(h_flex().flex_wrap().justify_center().items_start().gap(6).children(members.map(([lead, helpers]) =>

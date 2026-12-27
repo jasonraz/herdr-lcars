@@ -6,7 +6,7 @@ import { agents, terminals, exec, run, shared, props, theme, checking } from "he
 import { crew } from "./model.js";
 import { matches } from "./logic.js";
 import { IDENTIFY, isTrusted, repoId } from "./trust.js";
-import { ORANGE, frame, nameOf, jump, close, openView, location } from "./ui.js";
+import { inOrder, ORANGE, frame, nameOf, jump, close, openView, location } from "./ui.js";
 
 export class Find {
   constructor(cx) {
@@ -43,7 +43,7 @@ export class Find {
     const at = props();
     const view = (role, size) => () => { close(); openView(role, { ...location(), dir: this.dir, cwd: this.root ?? location().cwd }, size); };
     return matches([
-      ...crew(agents(), terminals()).map((a) => ({ kind: "AGENT", text: `${nameOf(a)} · ${a.space_name ?? ""}`, go: () => { close(); jump(a); } })),
+      ...inOrder(crew(agents(), terminals())).map((a) => ({ kind: "AGENT", text: `${nameOf(a)} · ${a.space_name ?? ""}`, go: () => { close(); jump(a); } })),
       // Switching goes through the branch list, which shows its warnings.
       ...this.branches.map((b) => ({ kind: "BRANCH", text: b, go: () => { close(); openView("branches", { cwd: at.cwd, on: at.on }, { width: 320, height: 380 }); } })),
       // only once something is typed, or they bury the rest

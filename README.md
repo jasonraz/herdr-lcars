@@ -83,7 +83,8 @@ to redo.
 
 ## License
 
-[MIT](LICENSE), except `mods/lcars-changes`, which is a modified copy of the Herdr app's own `changes` mod, used under the
+[MIT](LICENSE), except `mods/lcars-changes` and `mods/lcars-files`, which are modified copies of the Herdr app's own `changes` and
+`files` mods, used under the
 [Apache License 2.0](mods/lcars-changes/LICENSE).
 
 A fan project. It is not affiliated with or endorsed by Herdr or the owners of Star Trek.

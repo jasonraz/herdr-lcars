@@ -7,7 +7,7 @@ your work. Rows flag a shared folder, the same file edited in two worktrees, fai
 A card shows the focused agent; another says what happened while you were away.
 
 Sort by urgency, last used, project, name, time in state or context size, stacked in the order picked, or drag rows into
-your own order.
+your own order. The map, wall, message, find and timeline lists follow the same order.
 
 ## Top panel
 
@@ -42,7 +42,9 @@ Git runs a repository's own filters and hooks, so a repository shows only its br
 
 ## Files and keyboard
 
-The FILES button swaps the Git column for Herdr's file explorer.
+The FILES button swaps the Git column for a file explorer. Pressing a file opens it in a modal editor: SAVE or
+`cmd-s` writes it, and it refuses if the file changed on disk since you opened it. Closing with unsaved edits keeps them
+until you reopen the file (they are lost if Herdr restarts). Files over 400,000 characters are read only.
 
 `install.sh` adds these to Herdr's `keys.json`, only on unused combos, and saves the original as
 `keys.json.before-lcars`. All are `ctrl-alt` plus:
@@ -86,7 +88,7 @@ herdr-lcars share it.
 
 ## Removing it
 
-Switch to another layout (`ctrl-shift-l`), then delete `mods/lcars`, `mods/lcars-changes` and
+Switch to another layout (`ctrl-shift-l`), then delete `mods/lcars`, `mods/lcars-changes`, `mods/lcars-files` and
 `layouts/lcars.json` from `~/.config/herdr-app`. If `keys.json.before-lcars` is there and you have not changed
 your shortcuts since, copy it back over `keys.json`.
 

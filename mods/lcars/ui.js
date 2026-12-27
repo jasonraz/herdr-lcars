@@ -3,6 +3,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, panes, focused, run, theme, openOverlay, closeOverlay, props, shared } from "herdr";
+import { sortCrew } from "./model.js";
 
 // Importers see these change with the look.
 export const LOOKS = {
@@ -32,6 +33,10 @@ export const jump = (a) => (a.subagent ? run("pane.focus", { terminal: a.parent 
 
 export const nameOf = (a) =>
   a.pane_name || (a.title || "").replace(/^[^\p{L}\p{N}~/[(]+/u, "") || a.name || a.template || a.program?.name || a.address;
+
+// Every list of agents follows the order picked on the crew column.
+export const inOrder = (rows) => sortCrew(rows, shared("lcars.sort") ?? ["urgent"],
+  { order: shared("lcars.order"), context: shared("lcars.sense")?.context, lastUsed: shared("lcars.used"), name: nameOf });
 
 // The folder of the focused pane, and the machine it is on.
 export function location() {

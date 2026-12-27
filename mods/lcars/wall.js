@@ -6,7 +6,7 @@ import { agents, terminals, hc, theme, settings, shared, props, checking } from 
 import { hideTop } from "./top.js";
 import { crew } from "./model.js";
 import { tail } from "./logic.js";
-import { INK, frame, nameOf, jump, openReply, close } from "./ui.js";
+import { INK, frame, nameOf, inOrder, jump, openReply, close } from "./ui.js";
 
 export class Wall {
   constructor(cx) {
@@ -33,7 +33,7 @@ export class Wall {
   }
 
   render() {
-    const t = theme(), list = crew(agents(), terminals()), docked = props().role === "top";
+    const t = theme(), list = inOrder(crew(agents(), terminals())), docked = props().role === "top";
     return frame(`WALL · ${list.length}`, v_flex().id("wall").flex_1().min_h(0).overflow_y_scrollbar()
       .child(h_flex().flex_wrap().gap(8).children(list.map((a) => {
         const color = t[a.status] ?? t.idle;

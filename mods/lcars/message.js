@@ -6,7 +6,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, hc, theme, shared, setShared } from "herdr";
 import { crew } from "./model.js";
 import { draft, keepDraft } from "./drafts.js";
-import { ORANGE, GOLD, INK, frame, pill, nameOf, close } from "./ui.js";
+import { inOrder, ORANGE, GOLD, INK, frame, pill, nameOf, close } from "./ui.js";
 
 export class Message {
   constructor(cx) {
@@ -48,7 +48,7 @@ export class Message {
   }
 
   render() {
-    const t = theme(), list = crew(agents());
+    const t = theme(), list = inOrder(crew(agents()));
     const count = list.filter((a) => this.to.has(a.address) && a.status !== "blocked").length;
     return frame("MESSAGE", v_flex().flex_1().min_h(0).gap(8)
       .child(v_flex().id("to").flex_1().min_h(0).gap(3).overflow_y_scrollbar().children(list.map((a) => {

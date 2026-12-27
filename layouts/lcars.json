@@ -35,10 +35,17 @@
     {
       "id": "side",
       "type": "block",
-      "size": { "px": 220 },
+      "size": {
+        "px": 220
+      },
       "min": 180,
       "max": 400,
-      "content": { "mod": "lcars", "props": { "role": "side" } }
+      "content": {
+        "mod": "lcars",
+        "props": {
+          "role": "side"
+        }
+      }
     },
     {
       "id": "deck",
@@ -48,32 +55,63 @@
         {
           "id": "bar",
           "type": "block",
-          "size": { "px": 72 },
-          "content": { "mod": "lcars", "props": { "role": "bar" } }
+          "size": {
+            "px": 72
+          },
+          "content": {
+            "mod": "lcars",
+            "props": {
+              "role": "bar"
+            }
+          }
         },
         {
           "id": "top",
           "type": "block",
-          "size": { "px": 380 },
+          "size": {
+            "px": 380
+          },
           "min": 160,
           "max": 700,
-          "content": { "mod": "lcars", "props": { "role": "top" } }
+          "content": {
+            "mod": "lcars",
+            "props": {
+              "role": "top"
+            }
+          }
         },
         {
           "id": "main",
           "type": "block",
-          "background": { "image": "mods/lcars/art/side.png", "fit": "contain" },
-          "padding": [0, 0],
+          "background": {
+            "image": "mods/lcars/art/side.png",
+            "fit": "contain"
+          },
+          "padding": [
+            0,
+            0
+          ],
           "content": {
             "tab": "active",
             "pane": {
               "gap": 6,
               "radius": 14,
               "background": "#00000000",
-              "border": { "width": 2, "color": "border" },
-              "focus": { "width": 2, "color": "accent" },
+              "border": {
+                "width": 2,
+                "color": "border"
+              },
+              "focus": {
+                "width": 2,
+                "color": "accent"
+              },
               "lone": true,
-              "header": { "content": { "mod": "pane" }, "height": 28 }
+              "header": {
+                "content": {
+                  "mod": "pane"
+                },
+                "height": 28
+              }
             }
           }
         }
@@ -83,15 +121,24 @@
       "id": "files",
       "type": "block",
       "hidden": true,
-      "size": { "px": 340 },
+      "size": {
+        "px": 340
+      },
       "min": 260,
       "max": 620,
-      "content": { "mod": "files", "props": { "bare": true } }
+      "content": {
+        "mod": "lcars-files",
+        "props": {
+          "bare": true
+        }
+      }
     },
     {
       "id": "git",
       "type": "column",
-      "size": { "px": 340 },
+      "size": {
+        "px": 340
+      },
       "min": 260,
       "max": 620,
       "gap": 6,
@@ -99,13 +146,25 @@
         {
           "id": "sync",
           "type": "block",
-          "size": { "px": 200 },
-          "content": { "mod": "lcars", "props": { "role": "git" } }
+          "size": {
+            "px": 200
+          },
+          "content": {
+            "mod": "lcars",
+            "props": {
+              "role": "git"
+            }
+          }
         },
         {
           "id": "changes",
           "type": "block",
-          "content": { "mod": "lcars-changes", "props": { "bare": true } }
+          "content": {
+            "mod": "lcars-changes",
+            "props": {
+              "bare": true
+            }
+          }
         }
       ]
     }

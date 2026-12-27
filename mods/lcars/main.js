@@ -13,8 +13,8 @@ import { trusted } from "./repo.js";
 import { Top, showTop } from "./top.js";
 import { demoCrew } from "./demo.js";
 import { withSubagents, readSubagents, watchSubagents } from "./subagents.js";
-import { crew, counts, duration, sortCrew, moved } from "./model.js";
-import { ORANGE, GOLD, LILAC, BLUE, INK, applyLook, pill, jump, nameOf, location, openView, openReply } from "./ui.js";
+import { crew, counts, duration, moved } from "./model.js";
+import { ORANGE, GOLD, LILAC, BLUE, INK, applyLook, pill, jump, nameOf, inOrder, location, openView, openReply } from "./ui.js";
 import { GitStrip } from "./git.js";
 import { Branches } from "./branches.js";
 import { ReplyBar } from "./reply.js";
@@ -107,8 +107,7 @@ export default class Lcars extends View {
   side() {
     const t = theme(), demo = shared("lcars.demo");
     const keys = shared("lcars.sort") ?? ["urgent"];
-    const list = demo ? demoCrew() : sortCrew(crew(agents(), withSubagents(terminals())), keys,
-      { order: shared("lcars.order"), context: shared("lcars.sense")?.context, lastUsed: shared("lcars.used"), name: nameOf });
+    const list = inOrder(demo ? demoCrew() : crew(agents(), withSubagents(terminals())));
     const leads = list.filter((a) => !a.depth).map((a) => a.address);
     let lead = null;
     if (!demo) setAgentOrder(list.filter((a) => !a.helper).map((a) => a.address));

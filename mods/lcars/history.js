@@ -6,7 +6,7 @@ import { agents, terminals, panes, props, shared, setShared, theme, exec } from 
 import { trusted } from "./repo.js";
 import { crew } from "./model.js";
 import { record, segments, summary } from "./logic.js";
-import { GOLD, INK, frame, pill, nameOf, jump, close } from "./ui.js";
+import { GOLD, INK, frame, pill, nameOf, inOrder, jump, close } from "./ui.js";
 
 const RANGES = [["1H", 3600000], ["8H", 28800000], ["24H", 86400000]];
 // Older than today gets its date.
@@ -51,7 +51,7 @@ export class History {
   render() {
     const t = theme(), events = shared("lcars.history")?.events ?? [];
     const now = Date.now(), from = now - RANGES[this.range][1];
-    const list = crew(agents(), terminals());
+    const list = inOrder(crew(agents(), terminals()));
     const ranges = RANGES.map(([label], i) => pill(`range-${i}`, i === this.range ? GOLD : t.raised, label,
       (_e, cx) => { this.range = i; cx.notify(); }).when(i !== this.range, (el) => el.text_color(t.foreground)));
     // macOS clipboard; the text goes in as an argument, never as shell source.
