@@ -27,6 +27,13 @@ GitHub issues. Start one, or tick several and queue them. With autopilot on, eac
 agent, then your check command, up to three fix rounds and a second-agent review whose findings you choose to
 send back. The queue runs only while the LCARS layout is open.
 
+When the repository's issues are on a GitHub project with a `State` field, the columns follow it: TO DO (Ready for
+Development, ToDo), WORKING (In Development), BLOCKED, IN REVIEW (Ready for Review), DEPLOY (Ready for Deploy,
+Deployed to Dev) and DONE (Deployed to Production, Completed). Backlog is only counted, and closed issues are left
+out. The board reads `State` and never changes it; `gh` needs the `read:project` scope. Without such a project the
+columns are guessed from pull requests and worktrees. Each card names who the issue is assigned to; press its title to read the whole ticket with its comments. An agent is matched to an issue by its worktree's branch,
+`issue/`, `feature/`, `fix/` and the like followed by the number.
+
 The check command and autopilot run code from the repository on this computer, and agents started by the queue
 still ask their own permission questions. The board needs [`gh`](https://cli.github.com), logged in.
 

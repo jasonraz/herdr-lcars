@@ -5,6 +5,8 @@ export const slug = (title) =>
 
 export const issueBranch = (issue) => `issue/${issue.number}/${slug(issue.title)}`;
 const issueOf = (branch) => { const m = /^issue\/(\d+)\//.exec(branch ?? ""); return m ? +m[1] : null; };
+// Branches people name themselves. Only matched to open issues: `release/2026-12-01` is not issue 2026.
+const workOf = (branch) => { const m = /^(?:issue|feature|feat|fix|bugfix|hotfix|chore|docs|release)\/(\d+)(?![^-/])/.exec(branch ?? ""); return m ? +m[1] : null; };
 
 // Other people's words are never given to an agent as orders: it's told where to read them.
 export const issuePrompt = (n, approved) =>
@@ -40,29 +42,64 @@ export const feedbackPrompt = (n) => {
 // From GitHub's REST issue list, which also returns pull requests.
 export const toIssues = (list) => list.filter((i) => !i.pull_request).map((i) => ({
   number: i.number, title: i.title, author: i.user?.login ?? "?", outside: !INSIDE.has(i.author_association),
-  seal: INSIDE.has(i.author_association) ? null : sealOf(i),
+  seal: INSIDE.has(i.author_association) ? null : sealOf(i), assignees: (i.assignees ?? []).map((a) => a.login),
 }));
 
-export const COLUMNS = ["TO DO", "WORKING", "NEEDS YOU", "READY", "IN REVIEW", "MERGED"];
+// A whole ticket from `gh issue view --json`, as Markdown for you to read. Images become plain links, so
+// opening a stranger's ticket fetches nothing.
+export function ticket(i) {
+  const text = (s) => (s ?? "").replace(/\r\n/g, "\n").replace(/!+(?=\[)/g, "").trim();
+  const who = (i.assignees ?? []).map((a) => a.login).join(", ") || "nobody";
+  const labels = (i.labels ?? []).map((x) => x.name).join(", ");
+  return [
+    `**${i.state}** · assigned to **${who}** · opened by ${i.author?.login ?? "?"}${labels ? ` · ${labels}` : ""}`,
+    text(i.body) || "_No description._",
+    ...(i.comments ?? []).map((c) => `---\n\n**${c.author?.login ?? "?"}** commented ${(c.createdAt ?? "").slice(0, 10)}\n\n${text(c.body)}`),
+  ].join("\n\n");
+}
 
-// Each issue's card, placed by its pull request, then its worktree and the agents in it.
-export function board(issues, prs, trees, panes, on = null) {
+export const COLUMNS = ["TO DO", "WORKING", "NEEDS YOU", "READY", "IN REVIEW", "MERGED"];
+// Used instead when the repository's issues carry a `State` on a GitHub project.
+export const STATE_COLUMNS = ["TO DO", "WORKING", "BLOCKED", "IN REVIEW", "DEPLOY", "DONE"];
+
+const STATES = {
+  backlog: "BACKLOG", todo: "TO DO", "to do": "TO DO", "ready for development": "TO DO",
+  "in development": "WORKING", "in progress": "WORKING", blocked: "BLOCKED",
+  "ready for review": "IN REVIEW", "in review": "IN REVIEW", "ready for deploy": "DEPLOY", "deployed to dev": "DEPLOY",
+  "deployed to production": "DONE", completed: "DONE", done: "DONE", "will not do": "DONE",
+};
+// where the guess lands in the state columns, for an issue the project says nothing about
+const GUESSED = { "NEEDS YOU": "BLOCKED", READY: "WORKING", MERGED: "DONE" };
+
+// From `gh api graphql --paginate --slurp`: each open issue's State on the first open project that has one.
+export const toStates = (pages) => Object.fromEntries(pages.flatMap((p) => p.data.repository.issues.nodes).flatMap((i) => {
+  const item = i.projectItems.nodes.find((n) => !n.project.closed && n.state?.name);
+  return item ? [[i.number, item.state.name]] : [];
+}));
+
+// Each issue's card. With project `states` it sits where the project says; without, it is guessed
+// from its pull request, then its worktrees and the agents in them.
+export function board(issues, prs, trees, panes, on = null, states = {}) {
   const open = new Map(issues.map((i) => [i.number, i]));
+  const tracked = Object.keys(states).length > 0;
   const numbers = new Set(open.keys());
-  for (const p of prs) if (issueOf(p.headRefName) && p.state !== "CLOSED") numbers.add(issueOf(p.headRefName));
+  // closed issues with a merged pull request are history the project board doesn't show
+  if (!tracked) for (const p of prs) if (issueOf(p.headRefName) && p.state !== "CLOSED") numbers.add(issueOf(p.headRefName));
 
   return [...numbers].map((number) => {
-    const mine = prs.filter((p) => issueOf(p.headRefName) === number);
-    const pr = mine.find((p) => p.state === "OPEN") ?? mine.find((p) => p.state === "MERGED" && !open.has(number));
-    const tree = trees.find((w) => issueOf(w.branch) === number);
-    const here = tree ? inCheckout(panes, tree.path, on).filter((p) => p.status) : [];
+    const issue = open.get(number), match = issue ? workOf : issueOf;
+    const mine = prs.filter((p) => match(p.headRefName) === number);
+    const pr = mine.find((p) => p.state === "OPEN") ?? mine.find((p) => p.state === "MERGED" && !issue);
+    const own = trees.filter((w) => match(w.branch) === number);
+    const here = own.flatMap((w) => inCheckout(panes, w.path, on)).filter((p) => p.status);
     const agent = here.find((p) => p.status === "blocked") ?? here.find((p) => p.status === "working") ?? here[0];
-    const column = pr ? (pr.state === "OPEN" ? "IN REVIEW" : "MERGED")
-      : !tree ? "TO DO"
+    const guess = pr ? (pr.state === "OPEN" ? "IN REVIEW" : "MERGED")
+      : !own.length ? "TO DO"
       : agent?.status === "blocked" ? "NEEDS YOU"
       : agent?.status === "working" ? "WORKING" : "READY";
-    const issue = open.get(number);
-    return { number, title: issue?.title ?? pr?.title ?? "", outside: issue?.outside ? issue.author : null, seal: issue?.seal ?? null, column, pr: pr?.number ?? null, terminal: agent?.terminal ?? null };
+    const column = !tracked ? guess : STATES[states[number]?.toLowerCase()] ?? GUESSED[guess] ?? guess;
+    return { number, assignees: issue?.assignees ?? [], title: issue?.title ?? pr?.title ?? "", outside: issue?.outside ? issue.author : null, seal: issue?.seal ?? null,
+      column, pr: pr?.number ?? null, terminal: agent?.terminal ?? null, tree: own.length > 0, waiting: agent?.status === "blocked" };
   }).sort((a, b) => a.number - b.number);
 }
 

@@ -1,14 +1,18 @@
-// The board: this repository's GitHub issues, from To do to Merged. Trusted repos only.
+// The board: this repository's open GitHub issues, by their project State when they have one. Trusted repos only.
 
 import { div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, TextView } from "gpui-base";
 import { exec, panes, run, readTextFile, writeTextFile, shared, props, theme, checking } from "herdr";
 import { jobs, setJobs, patchJob, queue, sendTo, atLimit } from "./background.js";
 import { identify, isTrusted } from "./trust.js";
-import { COLUMNS, board, worktrees, toIssues, sealOf } from "./logic.js";
+import { COLUMNS, STATE_COLUMNS, board, worktrees, toIssues, toStates, sealOf, ticket } from "./logic.js";
 import { ORANGE, GOLD, BLUE, LILAC, INK, frame, pill, close } from "./ui.js";
 
 const colors = () => [LILAC, "#99ccff", "#ff5555", GOLD, BLUE, "#9999cc"];
+
+const STATE_QUERY = `query($owner:String!,$repo:String!,$endCursor:String){repository(owner:$owner,name:$repo){
+  issues(states:OPEN,first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{number projectItems(first:10){nodes{
+    project{closed} state:fieldValueByName(name:"State"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}}`;
 
 export class Issues {
   constructor(cx) {
@@ -17,7 +21,7 @@ export class Issues {
     this.skip = new Set();
     if (checking()) return;
     this.load(cx);
-    cx.timer.every(30000, (cx) => this.load(cx));
+    cx.timer.every(60000, (cx) => this.load(cx));
   }
 
   load(cx) {
@@ -35,18 +39,51 @@ export class Issues {
         const dir = await identify((args) => exec("git", args, { cwd, on }));
         this.dir = dir;
         if (!isTrusted(shared("lcars.trusted"), on, dir)) throw new Error("Trust this repository first, in the Git panel.");
-        const [issues, prs, trees] = await Promise.all([
-          call("gh", ["api", "repos/{owner}/{repo}/issues?state=open&per_page=100"]),
-          call("gh", ["pr", "list", "--state", "all", "--limit", "50", "--json", "number,title,headRefName,state"]),
+        let unread = null;
+        const [issues, prs, trees, states] = await Promise.all([
+          call("gh", ["api", "--paginate", "--slurp", "repos/{owner}/{repo}/issues?state=open&per_page=100"]),
+          call("gh", ["pr", "list", "--state", "all", "--limit", "100", "--json", "number,title,headRefName,state"]),
           call("git", ["worktree", "list", "--porcelain"]),
+          call("gh", ["api", "graphql", "--paginate", "--slurp", "-F", "owner={owner}", "-F", "repo={repo}", "-f", `query=${STATE_QUERY}`])
+            .then((out) => toStates(JSON.parse(out)))
+            // a gh login without the project scope still gets the guessed board
+            .catch((e) => { unread = String(e).slice(0, 200); return {}; }),
         ]);
-        this.data = { issues: toIssues(JSON.parse(issues)), prs: JSON.parse(prs), trees: worktrees(trees) };
+        this.data = { issues: toIssues(JSON.parse(issues).flat()), prs: JSON.parse(prs), trees: worktrees(trees), states };
         this.root = (await call("git", ["rev-parse", "--show-toplevel"])).replace(/\n$/, "");
-        this.note = null;
+        this.note = unread && `PROJECT STATE NOT READ, SO COLUMNS ARE GUESSED. TRY: gh auth refresh -s read:project (${unread})`;
       } catch (e) { this.note = String(e).slice(0, 300); }
       this.loading = false;
       cx.notify();
     });
+  }
+
+  // The whole ticket, over the board.
+  view(card, cx) {
+    const { cwd, on } = props();
+    const viewing = (this.viewing = { card });
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("gh", ["issue", "view", String(card.number), "--json", "state,author,assignees,labels,body,comments"], { cwd, on, timeout: 60000 });
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
+        viewing.text = ticket(JSON.parse(r.stdout));
+      } catch (e) { viewing.text = String(e).slice(0, 300); }
+      cx.notify();
+    });
+  }
+
+  detail() {
+    const { card, text } = this.viewing;
+    return frame(`#${card.number} · ${card.column}`, v_flex().flex_1().min_h(0).gap(8)
+      .child(div().flex_none().text_size(18).child(card.title))
+      .child(div().flex_1().min_h(0).child(!text ? div().child("ASKING GITHUB…")
+        : TextView.markdown(`ticket-${card.number}`, text).raw_html(false).selectable(true).scrollable(true)
+          // web links only: a ticket can be anyone's words
+          .on_link_click((url) => { if (/^https?:\/\//i.test(url)) exec("sh", ["-c", 'open "$1" 2>/dev/null || xdg-open "$1"', "sh", url]).catch(() => {}); })))
+      .child(h_flex().flex_none().gap(6)
+        .child(pill("back", ORANGE, "BACK TO BOARD", (_e, cx) => { this.viewing = null; cx.notify(); }))
+        .child(pill("on-github", LILAC, "OPEN ON GITHUB", () => this.web({ number: card.number })))));
   }
 
   // Saves the text you said yes to, after making sure it is still what GitHub holds.
@@ -82,6 +119,28 @@ export class Issues {
         this.note = `STARTING #${card.number}. WATCH IT BELOW.`;
       } catch (e) { this.note = String(e).slice(0, 300); }
       this.starting = null;
+      cx.notify();
+    });
+  }
+
+  // Ticked cards become jobs the top bar works through.
+  queueTicked(cards, cx) {
+    const picked = cards.filter((c) => this.ticked.has(c.number) && c.column === "TO DO" && !c.tree);
+    if (!picked.length || this.queuing) return;
+    if (props().on) { this.note = "THE QUEUE RUNS ON THIS COMPUTER ONLY."; return cx.notify(); }
+    const unread = picked.filter((c) => c.outside && !this.ok.has(`${c.number} ${c.seal}`));
+    if (unread.length) { this.reading = unread; return cx.notify(); }
+    this.queuing = true;
+    cx.spawn(async (cx) => {
+      try {
+        const approved = [];
+        for (const c of picked) approved.push(c.outside ? { ...c, approved: await this.approve(c) } : c);
+        const name = this.dir.replace(/\/\.git$/, "").split("/").pop();
+        queue(approved, { root: this.root, dir: this.dir, name, space: props().space, auto: Boolean(this.auto) });
+        this.ticked.clear();
+        this.note = null;
+      } catch (e) { this.note = String(e).slice(0, 300); }
+      this.queuing = false;
       cx.notify();
     });
   }
@@ -128,14 +187,19 @@ export class Issues {
   card(t, c, color) {
     // an issue with a job is already on its way
     const taken = jobs().some((j) => j.id === `${this.dir}#${c.number}`);
-    const action = c.column === "TO DO" && !taken ? ["START", (_e, cx) => this.start(c, cx)]
-      : c.terminal ? ["GO", () => { close(); run("pane.focus", { terminal: c.terminal }); }]
+    const free = c.column === "TO DO" && !c.tree && !taken;
+    const action = c.terminal ? ["GO", () => { close(); run("pane.focus", { terminal: c.terminal }); }]
+      : free ? ["START", (_e, cx) => this.start(c, cx)]
       : null;
     return v_flex().flex_none().gap(5).p(8).rounded(8).bg(t.raised).border_l(5).border_color(color)
-      .child(div().text_size(13).child(`#${c.number} ${c.title}`))
+      // only this part opens the ticket, so the buttons below don't
+      .child(v_flex().id(`view-${c.number}`).gap(3).cursor_pointer().hover((s) => s.opacity(0.8)).on_click((_e, cx) => this.view(c, cx))
+        .child(div().text_size(13).child(`#${c.number} ${c.title}`))
+        .child(div().text_size(11).text_color(c.assignees.length ? GOLD : t.dim).child(c.assignees.join(", ").toUpperCase() || "UNASSIGNED")))
+      .when(c.waiting, (el) => el.child(div().text_size(11).text_color(t.blocked).child("AGENT NEEDS YOU")))
       .when(Boolean(c.outside), (el) => el.child(div().text_size(11).text_color(t.blocked).child(`OUTSIDE AUTHOR: ${c.outside}`)))
       .child(h_flex().gap(6)
-        .when(c.column === "TO DO" && !taken, (el) => el.child(pill(`tick-${c.number}`, this.ticked.has(c.number) ? GOLD : t.raised, this.ticked.has(c.number) ? "✓" : "＋",
+        .when(free, (el) => el.child(pill(`tick-${c.number}`, this.ticked.has(c.number) ? GOLD : t.raised, this.ticked.has(c.number) ? "✓" : "＋",
           (_e, cx) => { if (!this.ticked.delete(c.number)) this.ticked.add(c.number); cx.notify(); }).when(!this.ticked.has(c.number), (p) => p.text_color(t.foreground))))
         .when(Boolean(action), (el) => el.child(pill(`act-${c.number}`, ORANGE, action[0], action[1])))
         .child(pill(`web-${c.number}`, LILAC, c.pr ? `PR #${c.pr}` : "OPEN", () => this.web(c))));
@@ -162,9 +226,14 @@ export class Issues {
   render() {
     const t = theme();
     if (this.reading) return this.reader(t);
-    const cards = this.data ? board(this.data.issues, this.data.prs, this.data.trees, panes(), props().on) : [];
+    if (this.viewing) return this.detail();
+    const cards = this.data ? board(this.data.issues, this.data.prs, this.data.trees, panes(), props().on, this.data.states) : [];
+    const tracked = Object.keys(this.data?.states ?? {}).length > 0;
+    const backlog = cards.filter((c) => c.column === "BACKLOG").length;
     const COLORS = colors(), mine = jobs().filter((j) => j.dir === this.dir);
     const tools = [
+      // counted, not listed: it would bury everything else
+      ...(backlog ? [div().flex_none().text_color(t.muted).child(`BACKLOG ${backlog}`)] : []),
       pill("auto", this.auto ? GOLD : t.raised, this.auto ? "✓ AUTOPILOT" : "AUTOPILOT", (_e, cx) => { this.auto = !this.auto; cx.notify(); })
         .when(!this.auto, (el) => el.text_color(t.foreground)),
       pill("queue", ORANGE, `QUEUE ${this.ticked.size}`, (_e, cx) => this.queueTicked(cards, cx)),
@@ -172,7 +241,7 @@ export class Issues {
     return frame("BOARD", v_flex().flex_1().min_h(0).gap(8)
       .when(Boolean(this.note), (el) => el.child(div().flex_none().text_color(t.blocked).child(this.note)))
       .when(!this.data && !this.note, (el) => el.child(div().text_color(t.muted).child("ASKING GITHUB…")))
-      .child(h_flex().flex_1().min_h(0).gap(6).children(COLUMNS.map((name, i) => {
+      .child(h_flex().flex_1().min_h(0).gap(6).children((tracked ? STATE_COLUMNS : COLUMNS).map((name, i) => {
         const mine = cards.filter((c) => c.column === name);
         return v_flex().flex_1().min_w(0).h_full().gap(6)
           .child(div().flex_none().h(24).px(10).flex().items_center().rounded_tl(12).bg(COLORS[i]).text_color(INK)

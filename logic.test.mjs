@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout, toIssues, issuePrompt, feedbackPrompt } from "./mods/lcars/logic.js";
+import { slug, issueBranch, worktrees, board, record, segments, tail, sharedCheckout, summary, matches, inCheckout, toIssues, toStates, issuePrompt, feedbackPrompt, ticket } from "./mods/lcars/logic.js";
 import { hunkPatch, quoted } from "./mods/lcars-changes/hunk.js";
 
 test("slug keeps only what a branch name can safely hold", () => {
@@ -106,4 +106,37 @@ test("outsiders' text is frozen or filtered", () => {
 test("hidden characters in an outsider's issue are spelled out", () => {
   const [i] = toIssues([{ number: 1, title: "t\u200b", body: "a\r\nb\u{e0041}<!-- c -->", author_association: "NONE" }]);
   assert.equal(i.seal, "t<U+200B>\n\na\nb<U+E0041><!-- c -->");
+});
+
+test("a project's State places the card, and agents are found on the branches people name", () => {
+  const issues = [1, 2, 3, 4, 2026].map((number) => ({ number, title: `t${number}` }));
+  const trees = worktrees("worktree /w1\nbranch refs/heads/feature/1-x\n\nworktree /w4\nbranch refs/heads/fix/4\n\nworktree /r\nbranch refs/heads/release/2026x\n");
+  const panes = [{ cwd: "/w1", status: "blocked", terminal: "t1" }];
+  const states = { 1: "In Development", 2: "Backlog", 3: "Deployed to Dev" };
+  const prs = [{ number: 8, headRefName: "issue/9/x", state: "MERGED" }];
+  assert.deepEqual(board(issues, prs, trees, panes, null, states).map((c) => [c.number, c.column, c.tree, c.waiting]), [
+    [1, "WORKING", true, true], [2, "BACKLOG", false, false], [3, "DEPLOY", false, false],
+    // unknown to the project: guessed, into the same columns; the closed #9 is left out
+    [4, "WORKING", true, false], [2026, "TO DO", false, false],
+  ]);
+});
+
+test("states come from the first open project that has one", () => {
+  const item = (closed, name) => ({ project: { closed }, state: name ? { name } : null });
+  const page = (...nodes) => ({ data: { repository: { issues: { nodes } } } });
+  assert.deepEqual(toStates([
+    page({ number: 1, projectItems: { nodes: [item(true, "Old"), item(false, null), item(false, "Blocked")] } }),
+    page({ number: 2, projectItems: { nodes: [] } }),
+  ]), { 1: "Blocked" });
+});
+
+test("a ticket shows who has it and every comment, and fetches no images", () => {
+  assert.deepEqual(toIssues([{ number: 1, title: "a", assignees: [{ login: "jo" }] }])[0].assignees, ["jo"]);
+  const md = ticket({ state: "OPEN", author: { login: "a" }, assignees: [], labels: [{ name: "bug" }],
+    body: "see ![shot](https://x/y.png)\r\nand ![r][1]", comments: [{ author: { login: "b" }, createdAt: "2026-01-02T03:04:05Z", body: "hi" }] });
+  assert.match(md, /assigned to \*\*nobody\*\* · opened by a · bug/);
+  assert.ok(md.includes("see [shot](https://x/y.png)\nand [r][1]") && !md.includes("!["));
+  assert.match(md, /\*\*b\*\* commented 2026-01-02\n\nhi/);
+  // stripping one mark must not leave another image behind
+  assert.ok(!ticket({ body: "!![x](https://x/y.png) !!![z][1]", comments: [{ body: "!![c](u)" }] }).includes("!["));
 });

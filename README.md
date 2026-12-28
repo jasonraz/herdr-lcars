@@ -28,7 +28,7 @@ pull requests. `install.sh` also adds [keyboard shortcuts](docs/manual.md#files-
 |---|---|
 | **Map** | A card per project, sub-agents under their parents. Circles spin while working, pulse when they need you and breathe when done. |
 | **Wall** | The end of every agent's screen side by side, those waiting for you first. |
-| **Board** | GitHub issues from To do to Merged, with a queue and optional autopilot. |
+| **Board** | GitHub issues by their project State, or from To do to Merged, with a queue and optional autopilot. |
 | **Timeline** | Who did what, and who waited for you. |
 
 ## What you can do from the console

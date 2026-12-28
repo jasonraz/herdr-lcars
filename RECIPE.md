@@ -26,6 +26,9 @@ Black (`#000000`) behind everything, DIN Condensed throughout, capitals, cream t
 
 ## How it behaves
 
+BOARD shows open issues in columns: by the `State` field of their GitHub project (Backlog only counted), or, without
+one, guessed from pull requests and worktrees.
+
 | Status | Color | Map |
 |---|---|---|
 | working | `#99ccff` | an arc spins round the circle |
